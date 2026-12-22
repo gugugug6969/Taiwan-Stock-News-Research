@@ -22,6 +22,7 @@ HEADERS = {"User-Agent": "AcademicResearchCalendar/1.0 (contact: research use)"}
 TIMEOUT = 45
 
 BLS_YEAR_URL = "https://www.bls.gov/schedule/{year}/home.htm"
+BEA_YEAR_URL = "https://www.bea.gov/news/schedule/full-{year}"
 FED_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 TW_DGBAS_URL = "https://eng.stat.gov.tw/News_NoticeCalendar_EN.aspx?n=4011&year={year}"
 TW_CBC_URL = "https://www.cbc.gov.tw/en/lp-1025-2.html"
@@ -97,6 +98,38 @@ def fetch_us_bls_year(year: int) -> tuple[list[dict], bytes]:
     unique = {(r["event_date"], r["event_name"]): r for r in rows}
     return sorted(unique.values(), key=lambda x: (x["event_date"], x["event_name"])), raw
 
+
+
+def fetch_us_bea_year(year: int) -> tuple[list[dict], bytes]:
+    url = BEA_YEAR_URL.format(year=year)
+    html, raw = get_page(url)
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    month_names = "January|February|March|April|May|June|July|August|September|October|November|December"
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(c.stripped_strings) for c in tr.find_all(["th", "td"])]
+        if len(cells) < 2:
+            continue
+        joined = " ".join(cells)
+        match = re.search(rf"\b({month_names})\s+(\d{{1,2}})\s+(\d{{1,2}}:\d{{2}}\s*[AP]M)\b", joined, re.I)
+        if not match:
+            continue
+        try:
+            event_date = datetime.strptime(
+                f"{year} {match.group(1)} {match.group(2)}", "%Y %B %d"
+            ).date().isoformat()
+        except ValueError:
+            continue
+        title = " ".join(cells[2:]) if len(cells) >= 3 else joined
+        title = re.sub(r"\s+", " ", title).strip()
+        title = re.sub(r"\bView\s*$", "", title).strip()
+        category = "growth" if re.search(r"GDP|gross domestic product", title, re.I) else (
+            "consumption_inflation" if re.search(r"personal income|personal consumption|PCE", title, re.I) else "other"
+        )
+        rows.append(_base_row("US", event_date, title, category, "BEA", url,
+                              match.group(3), "America/New_York"))
+    unique = {(r["event_date"], r["event_name"]): r for r in rows}
+    return sorted(unique.values(), key=lambda r: (r["event_date"], r["event_name"])), raw
 
 def fetch_us_fomc() -> tuple[list[dict], bytes]:
     html, raw = get_page(FED_FOMC_URL)
@@ -325,6 +358,11 @@ def collect_official_calendars(start_year: int, end_year: int):
             results.append(("US", f"bls_{year}", rows, raw, BLS_YEAR_URL.format(year=year), None))
         except Exception as exc:
             results.append(("US", f"bls_{year}", [], b"", BLS_YEAR_URL.format(year=year), repr(exc)))
+        try:
+            rows, raw = fetch_us_bea_year(year)
+            results.append(("US", f"bea_{year}", rows, raw, BEA_YEAR_URL.format(year=year), None))
+        except Exception as exc:
+            results.append(("US", f"bea_{year}", [], b"", BEA_YEAR_URL.format(year=year), repr(exc)))
         try:
             rows, raw = fetch_taiwan_dgbas_year(year)
             results.append(("TW", f"dgbas_{year}", rows, raw, TW_DGBAS_URL.format(year=year), None))
