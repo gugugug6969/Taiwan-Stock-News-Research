@@ -65,7 +65,7 @@ Clone the repository and check out the development branch:
 
     git clone https://github.com/gugugug6969/Taiwan-Stock-News-Research.git C:\ResearchAgent\Taiwan-Stock-News-Research
     Set-Location C:\ResearchAgent\Taiwan-Stock-News-Research
-    git checkout crawler-v0.3-rebuild
+    git checkout ai-orchestrator-bootstrap
     git status --short --branch
 
 Do not place this workspace inside a synchronized cloud-drive root. The existing backup program handles the research-data backup separately.
