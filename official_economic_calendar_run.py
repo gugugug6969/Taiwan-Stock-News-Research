@@ -44,7 +44,7 @@ def main():
             "country": country, "source_key": key, "url": url,
             "raw_path": str(raw_path) if raw else None,
             "parsed_rows_in_range": len(filtered),
-            "status": "ok" if raw and not error else "error",
+            "status": "error" if error or not raw else ("ok" if filtered else "empty_or_unparsed"),
             "error": error,
         })
         if error:
@@ -76,6 +76,13 @@ def main():
     temp_state.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(temp_state, STATE_PATH)
 
+    for item in source_status:
+        if item["status"] == "empty_or_unparsed":
+            errors.append({
+                "source_key": item["source_key"],
+                "url": item["url"],
+                "error": "Source returned HTML but no dated events were parsed; inspect saved raw HTML before treating coverage as complete.",
+            })
     if errors:
         with ERROR_PATH.open("w", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(f, fieldnames=["source_key", "url", "error"])
@@ -89,7 +96,7 @@ def main():
     print(f"CSV: {OUTPUT}")
     print(f"State: {STATE_PATH}")
     if errors:
-        print(f"Some official sources failed; see {ERROR_PATH}", flush=True)
+        print(f"Some official sources failed or returned no parseable events; inspect {ERROR_PATH}", flush=True)
     if not args.no_backup and all_rows:
         subprocess.run([sys.executable, "scripts/backup_data.py"], check=True)
 
