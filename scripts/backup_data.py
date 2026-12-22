@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 BACKUPS = DATA / "backups"
+RCLONE_CONFIG = ROOT / ".secrets" / "rclone.conf"
 INCLUDE_DIRS = ("raw", "state", "logs")
 
 
@@ -52,7 +53,7 @@ def main() -> None:
     if remote:
         destination = f"{remote.rstrip('/')}/Taiwan-Stock-News-Research/backups"
         subprocess.run(
-            ["rclone", "copy", str(archive), destination, "--progress"],
+            ["rclone", "--config", str(RCLONE_CONFIG), "copy", str(archive), destination, "--progress"],
             check=True,
         )
         print(f"Uploaded to Google Drive: {destination}")
