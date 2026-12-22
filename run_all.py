@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def run(command: list[str]) -> None:
-    print("\\n>>> " + " ".join(command), flush=True)
+    print("\n>>> " + " ".join(command), flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
 
 
@@ -22,7 +22,7 @@ def main() -> None:
                         help="Last date currently available; extend later as new days pass.")
     parser.add_argument("--news-pause", type=float, default=1.5)
     parser.add_argument("--calendar-pause", type=float, default=1.5)
-    parser.add_argument("--news-backup-every", type=int, default=24)
+    parser.add_argument("--news-backup-every", type=int, default=120)
     parser.add_argument("--calendar-backup-every", type=int, default=12)
     args = parser.parse_args()
 
@@ -72,9 +72,9 @@ def main() -> None:
         failures.append(f"final backup failed: exit={exc.returncode}")
 
     if failures:
-        print("\\n[FINISHED WITH ISSUES] " + " | ".join(failures), flush=True)
+        print("\n[FINISHED WITH ISSUES] " + " | ".join(failures), flush=True)
     else:
-        print("\\n[COMPLETE] Pipeline finished. Review error logs and checkpoint JSON files for failed windows.", flush=True)
+        print("\n[COMPLETE] Pipeline finished. Review error logs and checkpoint JSON files for failed windows.", flush=True)
 
 
 if __name__ == "__main__":
