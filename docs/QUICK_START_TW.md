@@ -79,3 +79,7 @@ python economic_calendar_run.py --start 2023-01-01 --end 2023-01-31
 - RSS 多數只提供標題、時間、來源與連結，不保證有全文。
 - Trading Economics 日曆需 API Key；Forecast/Previous 欄位尚未驗證為當時市場可見的 PIT 快照。
 - 請先做小樣本，人工核對來源與日期，不能直接把抓到的資料當成論文完整母體。
+
+
+## 論文資料雙重備份
+請依照 [雙重備份與還原手冊](BACKUP_AND_RESTORE_TW.md) 設定 Google Drive（rclone），並使用 `python scripts/backup_data.py` 建立帶 SHA-256 清單的備份 ZIP。最新 ZIP 可從 Codespaces Explorer 下載到自己的電腦。首次 Google Drive 授權需由你本人完成。
