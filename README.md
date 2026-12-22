@@ -5,8 +5,17 @@
 ## 研究設定
 - 標的：006208（價格資料另行匯入）
 - 訓練期間：2023-01-01 至 2025-12-31
-- 樣本外驗證：2026-01-01 至 2026-12-22
+- 樣本外驗證：2026-01-01 至 2026-12-31
 - 市場：美國、台灣
+
+## 一鍵建立環境與驗證
+在 Codespaces 拉取分支後執行：
+
+```bash
+python scripts/rebuild_project.py
+```
+
+此命令會建立資料目錄、安裝 requirements、編譯程式並執行單元測試；**不會啟動爬蟲、不會呼叫付費 API，也不會上傳或刪除 Google Drive 資料。**
 
 ## 安裝
 ```bash
@@ -24,12 +33,12 @@ python main.py --mode sample --days 7
 
 ## B. 歷史新聞日期區間蒐集（可斷點續跑）
 ```bash
-python historical_news_run.py --start 2023-01-01 --end 2026-12-22 --window-days 7
+python historical_news_run.py --start 2023-01-01 --end 2026-12-31 --window-days 7
 ``
-- 每個搜尋日期區間完成後立即寫入 CSV 與 JSON 進度檔。
+- 每個搜尋日期區間完成後立即追加 CSV、保存原始 RSS XML 與 JSON 進度檔。
 - 中斷後再次執行會跳過已完成區間。
 - 原始新聞輸出：`data/raw/historical_news_raw.csv`
-- 進度檔：`data/state/historical_news_state.json`
+- 原始 RSS：`data/source_responses/{us_news,tw_news}/{query_id}/`。\n- 進度檔：`data/state/historical_news_state.json`
 - 錯誤紀錄：`data/logs/historical_news_errors.csv`
 
 **重要：** Google News RSS 日期搜尋只是候選新聞發現方式，搜尋索引不保證完整。不能把缺漏當成沒有新聞，也不能把這個輸出直接宣稱為完整歷史新聞母體。正式論文資料需驗證來源歷史涵蓋率及授權。
