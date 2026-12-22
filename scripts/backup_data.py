@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 BACKUPS = DATA / "backups"
 RCLONE_CONFIG = ROOT / ".secrets" / "rclone.conf"
-INCLUDE_DIRS = ("raw", "source_responses", "state", "logs")
+INCLUDE_DIRS = ("raw", "source_responses", "state", "logs", "sentiment")
 
 
 def sha256(path: Path) -> str:
