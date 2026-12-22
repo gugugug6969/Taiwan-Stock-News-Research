@@ -9,7 +9,10 @@ import argparse
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from scripts.backup_data import verify_archive
+try:
+    from scripts.backup_data import verify_archive
+except ModuleNotFoundError:  # supports direct execution: python scripts/verify_restore.py
+    from backup_data import verify_archive
 
 
 def verify_and_restore(archive: Path, destination: Path) -> tuple[bool, str]:
