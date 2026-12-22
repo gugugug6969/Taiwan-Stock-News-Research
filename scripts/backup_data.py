@@ -1,4 +1,4 @@
-"""Create a timestamped, checksummed archive of research data and optionally copy it to Google Drive via rclone."""
+"""Create timestamped checksummed archive; optionally copy via rclone."""
 from __future__ import annotations
 
 import hashlib
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 BACKUPS = DATA / "backups"
 RCLONE_CONFIG = ROOT / ".secrets" / "rclone.conf"
-INCLUDE_DIRS = ("raw", "state", "logs")
+INCLUDE_DIRS = ("raw", "source_responses", "state", "logs")
 
 
 def sha256(path: Path) -> str:
@@ -39,7 +39,6 @@ def main() -> None:
                     arcname = path.relative_to(ROOT).as_posix()
                     zf.write(path, arcname)
                     manifest.append(f"{sha256(path)}  {arcname}")
-
         zf.writestr(
             "BACKUP_MANIFEST_SHA256.txt",
             "\n".join(manifest) + ("\n" if manifest else ""),
@@ -58,7 +57,7 @@ def main() -> None:
         )
         print(f"Uploaded to Google Drive: {destination}")
     else:
-        print("GDRIVE_REMOTE is not set; archive remains in data/backups for manual download.")
+        print("GDRIVE_REMOTE is not set; archive remains local. No upload was attempted.")
 
 
 if __name__ == "__main__":
