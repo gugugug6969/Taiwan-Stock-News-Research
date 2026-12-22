@@ -112,8 +112,11 @@ def main():
                     temp_response.write_bytes(raw_json)
                     os.replace(temp_response, response_path)
 
-                    partition = RAW_DIR / country_key / f"{start[:7]}.csv"
-                    write_partition(partition, rows)
+                    # Empty event months remain represented by the raw JSON response;
+                    # avoid writing a zero-column CSV that pandas cannot read later.
+                    if rows:
+                        partition = RAW_DIR / country_key / f"{start[:7]}.csv"
+                        write_partition(partition, rows)
 
                     completed.add(task_id)
                     state["completed"] = sorted(completed)
