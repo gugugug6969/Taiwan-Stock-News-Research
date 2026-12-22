@@ -38,6 +38,32 @@ python economic_calendar_run.py --start 2023-01-01 --end 2023-01-31
 ```
 不要把真正的 API Key 貼到 GitHub、程式碼、截圖或公開對話。 .env.example 只是格式範本，不要填真實金鑰後提交。
 
+
+## GitHub Codespaces（主要執行環境）
+
+1. 開啟專案的 `crawler-v0.2` 分支：  
+   https://github.com/gugugug6969/Taiwan-Stock-News-Research/tree/crawler-v0.2
+2. 點選綠色 **Code** -> **Codespaces** -> **Create codespace on crawler-v0.2**。
+3. 第一次建立時會依照 `.devcontainer/devcontainer.json` 使用 Python 3.11，並自動安裝 `requirements.txt`。
+4. Codespaces 開啟後，在 Terminal 執行：
+   ```bash
+   python -m unittest discover -s tests -v
+   python main.py --mode sample --days 7
+   ```
+5. 歷史新聞先只測一個月：
+   ```bash
+   python historical_news_run.py --start 2023-01-01 --end 2023-01-31 --window-days 7
+   ```
+
+### Codespaces 資料保存注意事項
+- `data/` 已列入 `.gitignore`，新聞 CSV、進度檔及錯誤紀錄不會被誤提交到公開 Repository。
+- 停止 Codespace 與刪除 Codespace 不同；停止後工作區通常仍保留，但刪除 Codespace 會失去其中未另行備份的資料。
+- **不要把 Codespaces 工作區當成唯一的研究資料備份。** 正式長時間蒐集前，必須先設定外部備份目的地並測試還原。
+- Codespaces 的免費使用額度以 core-hours 計算，實際可執行時數會依選用的核心數而變動；請在 GitHub Billing 檢查當月剩餘額度。
+- 不要將 API Key 寫進程式碼或提交到 Git。需要 Trading Economics 時，請使用 Codespaces 的環境變數／Secret 設定 `TE_API_KEY`。
+
+目前歷史新聞搜尋仍是候選發現機制，並非完整歷史新聞資料庫；請先檢查資料品質與涵蓋率，再決定是否作為論文樣本。
+
 ## Google Colab
 1. 開啟 Colab，建立新 Notebook。
 2. 執行：!git clone -b crawler-v0.2 https://github.com/gugugug6969/Taiwan-Stock-News-Research.git
