@@ -59,28 +59,15 @@ def main() -> None:
             failures.append(f"CNYES runner exit={exc.returncode}")
             print(f"[ERROR] CNYES runner stopped; completed dates remain checkpointed: {exc}", flush=True)
 
-    if not os.getenv("TE_API_KEY"):
-        print("[SKIP] TE_API_KEY is not configured; calendar collection was not started.", flush=True)
-    else:
-        try:
-            print("[CHECK] Testing Trading Economics access with a one-day request.", flush=True)
-            from calendar_tradingeconomics import fetch_calendar
-            probe_day = args.start
-            rows, raw = fetch_calendar("united states", probe_day, probe_day)
-            probe_dir = ROOT / "data" / "source_responses" / "economic_calendar" / "access_probe"
-            probe_dir.mkdir(parents=True, exist_ok=True)
-            (probe_dir / f"{probe_day}.json").write_bytes(raw)
-            print(f"[OK] API access probe passed; returned {len(rows)} events.", flush=True)
-            run([
-                sys.executable, "economic_calendar_run.py",
-                "--start", args.start, "--end", args.end,
-                "--countries", "united states", "taiwan",
-                "--pause", str(args.calendar_pause),
-                "--backup-every", str(args.calendar_backup_every),
-            ])
-        except Exception as exc:
-            failures.append(f"calendar unavailable/error: {type(exc).__name__}: {exc}")
-            print(f"[SKIP/ERROR] Calendar was not fully collected: {exc}", flush=True)
+    # Free official-source calendar; no Trading Economics account or API key.
+    try:
+        run([
+            sys.executable, "official_economic_calendar_run.py",
+            "--start", args.start, "--end", args.end,
+        ])
+    except subprocess.CalledProcessError as exc:
+        failures.append(f"official calendar runner exit={exc.returncode}")
+        print(f"[ERROR] Official calendar collection failed: {exc}", flush=True)
 
     try:
         run([sys.executable, "scripts/backup_data.py"])
