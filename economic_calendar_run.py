@@ -51,13 +51,12 @@ def save_state(state):
     os.replace(temp, STATE_PATH)
 
 
-def append_rows(path: Path, rows: list[dict]):
-    if not rows:
-        return
+def write_partition(path: Path, rows: list[dict]):
+    """Atomically replace one country/month partition; safe to retry after a crash."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows).to_csv(
-        path, mode="a", header=not path.exists(), index=False, encoding="utf-8-sig"
-    )
+    temp = path.with_suffix(path.suffix + ".tmp")
+    pd.DataFrame(rows).to_csv(temp, index=False, encoding="utf-8-sig")
+    os.replace(temp, path)
 
 
 def main():
@@ -82,8 +81,7 @@ def main():
 
     for country in args.countries:
         country_key = country.lower().replace(" ", "_")
-        output = RAW_DIR / f"{country_key}.csv"
-        for start, end in windows:
+            for start, end in windows:
             task_id = f"{country_key}|{start}|{end}"
             if task_id in completed:
                 continue
@@ -99,7 +97,8 @@ def main():
                     temp_response.write_bytes(raw_json)
                     os.replace(temp_response, response_path)
 
-                    append_rows(output, rows)
+                    partition = RAW_DIR / country_key / f"{start[:7]}.csv"
+                    write_partition(partition, rows)
                     completed.add(task_id)
                     state["completed"] = sorted(completed)
                     state["last_successful_task"] = task_id
