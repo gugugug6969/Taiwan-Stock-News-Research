@@ -30,13 +30,14 @@ class TestCnyesAdapter(unittest.TestCase):
             "HashTag": "台股,市場",
             "url": "https://news.cnyes.com/news/id/123456",
             "Content": "新聞正文",
-        }])
+        }], raw_timestamps={"123456": 1767576600})
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row["market"], "TW")
         self.assertEqual(row["source"], "CNYES")
         self.assertEqual(row["title"], "台股新聞標題")
         self.assertEqual(row["content"], "新聞正文")
+        self.assertEqual(row["published_raw"], "1767576600")
         self.assertEqual(row["published_at_taipei"], "2026-01-05T09:30:00+08:00")
         self.assertEqual(row["published_at_utc"], "2026-01-05T01:30:00+00:00")
         self.assertEqual(row["news_id"], stable_news_id(row["url"]))
