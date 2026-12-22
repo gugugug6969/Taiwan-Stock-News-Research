@@ -28,7 +28,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if not os.getenv("GDRIVE_REMOTE"):
-        print("[NOTICE] GDRIVE_REMOTE is not set: periodic backups will be local only.", flush=True)
+        print("[NOTICE] GDRIVE_REMOTE is not set; backup_data.py defaults to gdrive: when available.", flush=True)
     else:
         print("[NOTICE] Google Drive backup destination is configured; backups use rclone copy.", flush=True)
 
