@@ -21,19 +21,6 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-try:
-    from tw_crawler.cnyes_news import (
-        MAX_PAGES,
-        _date_range_timestamps,
-        fetch_news_page,
-        parse_news_items,
-    )
-except ImportError as exc:  # pragma: no cover - depends on optional external package
-    raise SystemExit(
-        "Missing optional dependency. Install it with: "
-        "pip install -r requirements-external.txt"
-    ) from exc
-
 ROOT = Path(__file__).resolve().parent
 STATE_PATH = ROOT / "data/state/cnyes_news_state.json"
 ERROR_PATH = ROOT / "data/logs/cnyes_news_errors.csv"
@@ -134,6 +121,15 @@ def append_error(day: date, error: Exception) -> None:
 
 
 def collect_day(day: date, page_pause: float = 0.5) -> tuple[list[dict], int]:
+    try:
+        from tw_crawler.cnyes_news import (
+            MAX_PAGES, _date_range_timestamps, fetch_news_page, parse_news_items,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            "Missing optional dependency. Install it with: "
+            "pip install -r requirements-external.txt"
+        ) from exc
     start_at, end_at = _date_range_timestamps(day.isoformat())
     page, last_page = 1, 1
     articles: list[dict] = []
