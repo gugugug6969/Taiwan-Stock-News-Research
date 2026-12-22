@@ -1,0 +1,162 @@
+{
+  "schema_version": 2,
+  "project": "Taiwan-Stock-News-Research",
+  "target_branch": "crawler-v0.3-rebuild",
+  "provider": {
+    "name": "Gemini CLI",
+    "authentication": "personal_google_account_oauth",
+    "paid_fallback": false
+  },
+  "execution": {
+    "orchestrator": "OpenHands Agent Canvas",
+    "backend": "local_self_hosted",
+    "schedule_requires_backend_running": true
+  },
+  "rules": {
+    "sentiment_judge": "ChatGPT web only",
+    "training_development_period": "2023-01-01/2025-12-31",
+    "out_of_sample_period": "2026-01-01/2026-12-31",
+    "paid_api_fallback": false,
+    "auto_merge": false,
+    "human_approval_required_for_research_design_data_deletion_billing_and_merge": true
+  },
+  "tasks": [
+    {
+      "id": "GEM-001",
+      "title": "Install and verify local Gemini CLI + OpenHands Agent Canvas",
+      "status": "pending",
+      "priority": 1,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**"
+      ],
+      "acceptance": [
+        "Windows setup guide is accurate against official docs",
+        "Gemini CLI signs in with personal Google account",
+        "OpenHands Agent Canvas can launch Gemini CLI through ACP",
+        "No paid API key, billing account, or paid cloud backend is required"
+      ]
+    },
+    {
+      "id": "GEM-002",
+      "title": "Implement durable engineering task ledger and resumable task states",
+      "status": "pending",
+      "priority": 2,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Task state survives process restarts",
+        "Completed tasks are not repeated",
+        "Quota/authentication failures pause safely",
+        "Task completion requires verified evidence"
+      ]
+    },
+    {
+      "id": "GEM-003",
+      "title": "Implement explicit allowlist patch validator and protected-path checks",
+      "status": "pending",
+      "priority": 3,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Only explicitly allowlisted files can be changed",
+        "Research data, secrets, sentiment policy, and research design are protected",
+        "Patch size and file count limits are enforced",
+        "Model output cannot trigger arbitrary shell commands"
+      ]
+    },
+    {
+      "id": "GEM-004",
+      "title": "Implement deterministic local validation and redacted run reports",
+      "status": "pending",
+      "priority": 4,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Only fixed repository-owned commands can run",
+        "Compile and unit-test results are captured",
+        "Secret values never appear in logs",
+        "Reports distinguish verified work from planned work"
+      ]
+    },
+    {
+      "id": "GEM-005",
+      "title": "Integrate engineering backlog with GitHub branches and pull requests",
+      "status": "pending",
+      "priority": 5,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Each task works in an isolated branch or worktree",
+        "Changes are proposed as PRs",
+        "No automatic merge during initial rollout",
+        "Task ledger updates only after verified PR outcome"
+      ]
+    },
+    {
+      "id": "GEM-006",
+      "title": "Add local OpenHands scheduled workflow with pause/resume",
+      "status": "pending",
+      "priority": 6,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "docs/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Schedules run only while local backend is available",
+        "Quota exhaustion pauses without paid fallback",
+        "No paid hosting or cloud service is introduced",
+        "Owner can pause or stop all runs"
+      ]
+    },
+    {
+      "id": "GEM-007",
+      "title": "Audit research pipeline integration and verify no scientific boundary is changed",
+      "status": "pending",
+      "priority": 7,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "docs/**",
+        "tests/test_ai_orchestrator_*.py"
+      ],
+      "acceptance": [
+        "Sentiment annotation remains ChatGPT web only",
+        "2026 remains final holdout",
+        "Raw data and source responses are immutable",
+        "No changes to target, features, labels, or time alignment"
+      ]
+    },
+    {
+      "id": "GEM-008",
+      "title": "Produce end-to-end readiness report and operator runbook",
+      "status": "pending",
+      "priority": 8,
+      "auto_merge": false,
+      "allowed_paths": [
+        "ai_orchestrator/**",
+        "docs/**"
+      ],
+      "acceptance": [
+        "Install, run, pause, resume, and stop instructions are documented",
+        "All free-tier assumptions and limitations are stated",
+        "Unverified functionality is clearly marked",
+        "Owner receives exact next actions"
+      ]
+    }
+  ]
+}
