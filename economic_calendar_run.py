@@ -29,7 +29,7 @@ def main():
     p.add_argument("--countries", nargs="+", default=["united states", "taiwan"])
     p.add_argument("--out", default="data/raw/calendar_history.csv")
     args = p.parse_args()
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     rows = []
     for country in args.countries:
         for start, end in month_ranges(args.start, args.end):
