@@ -34,7 +34,7 @@ def save_state(state):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2023-01-01")
-    parser.add_argument("--end", default="2026-12-31")
+    parser.add_argument("--end", default="2026-12-22")
     parser.add_argument("--window-days", type=int, default=7)
     parser.add_argument("--pause", type=float, default=1.5)
     args = parser.parse_args()
