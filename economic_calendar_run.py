@@ -25,7 +25,7 @@ def month_ranges(start: str, end: str):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--start", default="2023-01-01")
-    p.add_argument("--end", default="2026-12-31")
+    p.add_argument("--end", default="2026-12-22")
     p.add_argument("--countries", nargs="+", default=["united states", "taiwan"])
     p.add_argument("--out", default="data/raw/calendar_history.csv")
     args = p.parse_args()
