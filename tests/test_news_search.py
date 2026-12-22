@@ -49,6 +49,10 @@ class TestNewsSearch(unittest.TestCase):
         self.assertEqual(utc_value, "")
         self.assertEqual(taipei_value, "")
 
+    def test_clean_html_collapses_whitespace_and_decodes_entities(self):
+        from historical_news_search import _clean_html
+        self.assertEqual(_clean_html("<b>Fed</b>   raises &amp; holds"), "Fed raises & holds")
+
     def test_stable_id(self):
         self.assertEqual(
             _stable_id("TW", "title", "https://example.com"),
