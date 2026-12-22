@@ -146,27 +146,65 @@ def fetch_us_fomc() -> tuple[list[dict], bytes]:
 def _parse_official_calendar_table(html: str, country: str, source: str, url: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     rows = []
-    for tr in soup.find_all("tr"):
-        cells = [" ".join(cell.stripped_strings) for cell in tr.find_all(["th", "td"])]
-        if len(cells) < 2:
+    month_numbers = {
+        "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+        "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+    }
+    for table in soup.find_all("table"):
+        table_rows = table.find_all("tr")
+        if not table_rows:
             continue
-        joined = " | ".join(cells)
-        # Only accept explicit calendar dates, not reference-period labels.
-        matches = re.findall(r"\b(20\d{2})[年/-](\d{1,2})[月/-](\d{1,2})日?\b", joined)
-        if not matches:
-            matches = re.findall(r"\b(\d{4})-(\d{2})-(\d{2})\b", joined)
-        for y, m, d in matches:
-            try:
-                event_date = datetime(int(y), int(m), int(d)).date().isoformat()
-            except ValueError:
-                continue
-            title = " ".join(cells[:3]).strip()
-            if re.search(r"release date|發布日期|發布機關|data category", title, re.I):
-                continue
-            rows.append(_base_row(country, event_date, title, "official_statistics",
-                                  source, url, "", "Asia/Taipei"))
-    return rows
+        header_cells = [" ".join(c.stripped_strings) for c in table_rows[0].find_all(["th", "td"])]
+        if not any("release" in cell.lower() for cell in header_cells):
+            continue
+        release_months = []
+        for cell in header_cells:
+            token = re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", cell, re.I)
+            release_months.append(month_numbers[token.group(1).lower()] if token else None)
 
+        for tr in table_rows[1:]:
+            cells = [" ".join(cell.stripped_strings) for cell in tr.find_all(["th", "td"])]
+            if len(cells) < 2:
+                continue
+            title = cells[0].strip()
+            if not title or title in {"^", "Foot notes"}:
+                continue
+            for idx, cell in enumerate(cells[1:], start=1):
+                if idx >= len(release_months) or not release_months[idx]:
+                    continue
+                # SDDS tables state the release day and the reference period,
+                # e.g. "23 (Nov/26)"; the table column supplies the release month.
+                match = re.search(
+                    r"\b(NLT\s*)?(\d{1,2})\s*\(([A-Za-z]{3})/(\d{2})\)",
+                    cell, re.I
+                )
+                if not match:
+                    continue
+                day = int(match.group(2))
+                reference_month = month_numbers.get(match.group(3).lower())
+                reference_year = 2000 + int(match.group(4))
+                release_month = release_months[idx]
+                release_year = reference_year + (1 if release_month <= (reference_month or 0) else 0)
+                try:
+                    event_date = datetime(release_year, release_month, day).date().isoformat()
+                except ValueError:
+                    continue
+                suffix = " (no later than)" if match.group(1) else ""
+                rows.append(_base_row(
+                    country, event_date, title + suffix, "official_statistics",
+                    source, url, "", "Asia/Taipei"
+                ))
+
+            # Also accept explicit ISO or ROC-style dates from newer HTML variants.
+            for y, m, d in re.findall(r"\b(20\d{2})[年/-](\d{1,2})[月/-](\d{1,2})日?\b", " ".join(cells)):
+                try:
+                    event_date = datetime(int(y), int(m), int(d)).date().isoformat()
+                except ValueError:
+                    continue
+                rows.append(_base_row(country, event_date, title, "official_statistics",
+                                      source, url, "", "Asia/Taipei"))
+    unique = {(r["event_date"], r["event_name"], r["source"]): r for r in rows}
+    return sorted(unique.values(), key=lambda r: (r["event_date"], r["event_name"]))
 
 def fetch_taiwan_dgbas() -> tuple[list[dict], bytes]:
     html, raw = get_page(TW_DGBAS_URL)
