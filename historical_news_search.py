@@ -37,7 +37,7 @@ def _stable_id(market: str, title: str, url: str) -> str:
 
 def _clean_html(value: str) -> str:
     value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(r"\\s+", " ", html.unescape(value)).strip()
+    return re.sub(r"\s+", " ", html.unescape(value)).strip()
 
 
 def _parse_published(raw: str):
