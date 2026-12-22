@@ -11,19 +11,19 @@ EXPECTED_FIELDS = ["news_id", "sentiment", "sentiment_score", "rationale"]
 SCORE_MAP = {"Positive": "1", "Neutral": "0", "Negative": "-1"}
 
 
-def read_csv(path: Path) -> list[dict[str, str]]:
+def read_csv(path: Path, required_fields: list[str] | None = None) -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if not reader.fieldnames:
             raise ValueError(f"{path}: empty CSV")
-        missing = set(EXPECTED_FIELDS) - set(reader.fieldnames)
+        missing = set(required_fields or EXPECTED_FIELDS) - set(reader.fieldnames)
         if missing:
             raise ValueError(f"{path}: missing columns: {sorted(missing)}")
         return list(reader)
 
 
 def import_results(batch_path: Path, result_path: Path, output_path: Path) -> int:
-    batch_rows = read_csv(batch_path)
+    batch_rows = read_csv(batch_path, ["news_id"])
     expected = {row["news_id"].strip() for row in batch_rows if row.get("news_id", "").strip()}
     if len(expected) != len(batch_rows):
         raise ValueError("Input batch contains blank or duplicate news_id values")
