@@ -30,10 +30,19 @@ TW_CBC_PAGE_URL = "https://www.cbc.gov.tw/en/lp-1025-2-{page}-20.html"
 
 
 def get_page(url: str) -> tuple[str, bytes]:
-    response = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
-    response.raise_for_status()
-    response.encoding = response.apparent_encoding or response.encoding
-    return response.text, response.content
+    last_error = None
+    for attempt in range(5):
+        try:
+            response = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+            response.raise_for_status()
+            response.encoding = response.apparent_encoding or response.encoding
+            return response.text, response.content
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < 4:
+                import time
+                time.sleep(min(30, 2 ** attempt))
+    raise last_error
 
 
 def _base_row(country: str, event_date: str, title: str, category: str,
