@@ -1,0 +1,206 @@
+"""Free official economic-calendar source adapters.
+
+Sources:
+- US BLS archived annual release schedules (2023-2026).
+- US Federal Reserve FOMC meeting/minutes calendar.
+- Taiwan DGBAS advance release calendar and CBC advance release calendar.
+
+The collector records the publisher's stated date/time and source URL. It does
+not invent consensus/forecast values or silently treat reference periods as
+release dates. Raw HTML is retained by the runner for auditability.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from urllib.parse import urljoin
+
+import requests
+from bs4 import BeautifulSoup
+
+HEADERS = {"User-Agent": "AcademicResearchCalendar/1.0 (contact: research use)"}
+TIMEOUT = 45
+
+BLS_YEAR_URL = "https://www.bls.gov/schedule/{year}/home.htm"
+FED_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+TW_DGBAS_URL = "https://eng.stat.gov.tw/sdds/cp.aspx?n=4180&s=1795"
+TW_CBC_URL = "https://www.cbc.gov.tw/en/cp-515-102276-849a0-2.html"
+
+
+def get_page(url: str) -> tuple[str, bytes]:
+    response = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+    response.raise_for_status()
+    response.encoding = response.apparent_encoding or response.encoding
+    return response.text, response.content
+
+
+def _base_row(country: str, event_date: str, title: str, category: str,
+              source: str, url: str, release_time: str = "",
+              timezone_name: str = "") -> dict:
+    return {
+        "country": country,
+        "event_date": event_date,
+        "event_time_local": release_time or None,
+        "source_timezone": timezone_name or None,
+        "event_name": title.strip(),
+        "category": category,
+        "source": source,
+        "source_url": url,
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+        "actual_value": None,
+        "previous_value": None,
+        "forecast_value": None,
+        "data_status": "release_schedule_only",
+    }
+
+
+def fetch_us_bls_year(year: int) -> tuple[list[dict], bytes]:
+    url = BLS_YEAR_URL.format(year=year)
+    html, raw = get_page(url)
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    # BLS annual archive uses month sections and rows containing date, time,
+    # and release title. Parse table rows first to preserve column boundaries.
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(x.stripped_strings) for x in tr.find_all(["th", "td"])]
+        if not cells:
+            continue
+        joined = " ".join(cells)
+        date_match = re.search(
+            r"(?P<month>January|February|March|April|May|June|July|August|September|October|November|December)\s+"
+            r"(?P<day>\d{1,2}),?\s+(?P<year>20\d{2})", joined, re.I
+        )
+        if not date_match:
+            date_match = re.search(
+                r"(?P<month>January|February|March|April|May|June|July|August|September|October|November|December)\s+"
+                r"(?P<day>\d{1,2}),?\s+(?P<year>20\d{2})", " ".join(tr.stripped_strings), re.I
+            )
+        if not date_match or int(date_match.group("year")) != year:
+            continue
+        event_date = datetime.strptime(
+            f"{date_match.group('month')} {date_match.group('day')} {year}", "%B %d %Y"
+        ).date().isoformat()
+        time_match = re.search(r"\b(\d{1,2}:\d{2}\s*[AP]M)\b", joined, re.I)
+        title = " ".join(cells[2:]) if len(cells) >= 3 else joined
+        title = re.sub(r"\s+", " ", title).strip()
+        if time_match:
+            title = title.replace(time_match.group(0), "").strip()
+        if not title or title.lower() in {"release", "date time release"}:
+            continue
+        category = "labor" if re.search(r"employment|job openings|unemployment|wages", title, re.I) else (
+            "inflation" if re.search(r"consumer price|producer price|price index|earnings", title, re.I) else "other"
+        )
+        rows.append(_base_row("US", event_date, title, category, "BLS", url,
+                              time_match.group(1) if time_match else "", "America/New_York"))
+    # De-duplicate repeated table representations.
+    unique = {(r["event_date"], r["event_name"]): r for r in rows}
+    return sorted(unique.values(), key=lambda x: (x["event_date"], x["event_name"])), raw
+
+
+def fetch_us_fomc() -> tuple[list[dict], bytes]:
+    html, raw = get_page(FED_FOMC_URL)
+    soup = BeautifulSoup(html, "html.parser")
+    text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
+    rows = []
+    month_names = ("January|February|March|April|May|June|July|August|September|October|November|December")
+    # Each section is headed "YYYY FOMC Meetings"; isolate it before parsing.
+    headings = soup.find_all(["h2", "h3", "h4"])
+    for heading in headings:
+        match_year = re.search(r"(20\d{2})\s+FOMC Meetings", heading.get_text(" ", strip=True), re.I)
+        if not match_year:
+            continue
+        year = int(match_year.group(1))
+        section_text = []
+        node = heading
+        for _ in range(100):
+            node = node.find_next()
+            if node is None:
+                break
+            if node.name in {"h2", "h3", "h4"} and re.search(r"20\d{2}\s+FOMC Meetings", node.get_text(" ", strip=True), re.I):
+                break
+            if node.name in {"p", "div", "li", "td", "h5"}:
+                section_text.append(node.get_text(" ", strip=True))
+        block = re.sub(r"\s+", " ", " ".join(section_text))
+        for m in re.finditer(rf"\b({month_names})\s+(\d{{1,2}})(?:\s*[-–]\s*(\d{{1,2}}))?", block):
+            month, first, last = m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))
+            try:
+                day = datetime.strptime(f"{year} {month} {last}", "%Y %B %d").date().isoformat()
+            except ValueError:
+                continue
+            rows.append(_base_row("US", day, "FOMC monetary policy meeting / policy decision",
+                                  "monetary_policy", "Federal Reserve", FED_FOMC_URL,
+                                  "14:00", "America/New_York"))
+        for m in re.finditer(rf"\(Released\s+({month_names})\s+(\d{{1,2}}),\s*(20\d{{2}})\)", block, re.I):
+            month, day, release_year = m.group(1), int(m.group(2)), int(m.group(3))
+            try:
+                event_date = datetime.strptime(f"{release_year} {month} {day}", "%Y %B %d").date().isoformat()
+            except ValueError:
+                continue
+            rows.append(_base_row("US", event_date, f"FOMC meeting minutes ({year} meeting)",
+                                  "monetary_policy_minutes", "Federal Reserve", FED_FOMC_URL,
+                                  "", "America/New_York"))
+    unique = {(r["event_date"], r["event_name"], r["category"]): r for r in rows}
+    return sorted(unique.values(), key=lambda x: (x["event_date"], x["event_name"])), raw
+
+
+def _parse_official_calendar_table(html: str, country: str, source: str, url: str) -> list[dict]:
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(cell.stripped_strings) for cell in tr.find_all(["th", "td"])]
+        if len(cells) < 2:
+            continue
+        joined = " | ".join(cells)
+        # Only accept explicit calendar dates, not reference-period labels.
+        matches = re.findall(r"\b(20\d{2})[年/-](\d{1,2})[月/-](\d{1,2})日?\b", joined)
+        if not matches:
+            matches = re.findall(r"\b(\d{4})-(\d{2})-(\d{2})\b", joined)
+        for y, m, d in matches:
+            try:
+                event_date = datetime(int(y), int(m), int(d)).date().isoformat()
+            except ValueError:
+                continue
+            title = " ".join(cells[:3]).strip()
+            if re.search(r"release date|發布日期|發布機關|data category", title, re.I):
+                continue
+            rows.append(_base_row(country, event_date, title, "official_statistics",
+                                  source, url, "", "Asia/Taipei"))
+    return rows
+
+
+def fetch_taiwan_dgbas() -> tuple[list[dict], bytes]:
+    html, raw = get_page(TW_DGBAS_URL)
+    rows = _parse_official_calendar_table(html, "TW", "DGBAS SDDS", TW_DGBAS_URL)
+    return rows, raw
+
+
+def fetch_taiwan_cbc() -> tuple[list[dict], bytes]:
+    html, raw = get_page(TW_CBC_URL)
+    rows = _parse_official_calendar_table(html, "TW", "Central Bank of Taiwan", TW_CBC_URL)
+    return rows, raw
+
+
+def collect_official_calendars(start_year: int, end_year: int):
+    """Return source results independently so one unavailable publisher won't hide others."""
+    results = []
+    for year in range(start_year, end_year + 1):
+        try:
+            rows, raw = fetch_us_bls_year(year)
+            results.append(("US", f"bls_{year}", rows, raw, BLS_YEAR_URL.format(year=year), None))
+        except Exception as exc:
+            results.append(("US", f"bls_{year}", [], b"", BLS_YEAR_URL.format(year=year), repr(exc)))
+    try:
+        rows, raw = fetch_us_fomc()
+        results.append(("US", "fomc", rows, raw, FED_FOMC_URL, None))
+    except Exception as exc:
+        results.append(("US", "fomc", [], b"", FED_FOMC_URL, repr(exc)))
+    for key, source, fn, url in (
+        ("dgbas", "DGBAS SDDS", fetch_taiwan_dgbas, TW_DGBAS_URL),
+        ("cbc", "Central Bank of Taiwan", fetch_taiwan_cbc, TW_CBC_URL),
+    ):
+        try:
+            rows, raw = fn()
+            results.append(("TW", key, rows, raw, url, None))
+        except Exception as exc:
+            results.append(("TW", key, [], b"", url, repr(exc)))
+    return results
