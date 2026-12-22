@@ -57,17 +57,23 @@ def main() -> None:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     archive = BACKUPS / f"research_data_{stamp}.zip"
     manifest = []
+    files_to_backup = []
+    for folder in INCLUDE_DIRS:
+        source = DATA / folder
+        if source.exists():
+            files_to_backup.extend(path for path in sorted(source.rglob("*")) if path.is_file())
+
+    if not files_to_backup:
+        raise RuntimeError(
+            "No research data files found in data/raw, data/source_responses, "
+            "data/state, or data/logs. Refusing to create an empty backup."
+        )
 
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for folder in INCLUDE_DIRS:
-            source = DATA / folder
-            if not source.exists():
-                continue
-            for path in sorted(source.rglob("*")):
-                if path.is_file():
-                    arcname = path.relative_to(ROOT).as_posix()
-                    zf.write(path, arcname)
-                    manifest.append(f"{sha256(path)}  {arcname}")
+        for path in files_to_backup:
+            arcname = path.relative_to(ROOT).as_posix()
+            zf.write(path, arcname)
+            manifest.append(f"{sha256(path)}  {arcname}")
         zf.writestr(
             "BACKUP_MANIFEST_SHA256.txt",
             "\n".join(manifest) + ("\n" if manifest else ""),
