@@ -19,7 +19,7 @@ def run(command: list[str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", default="2023-01-01")
-    parser.add_argument("--end", default="2026-12-22",
+    parser.add_argument("--end", default="2026-12-23",
                         help="Last date currently available; extend later as new days pass.")
     parser.add_argument("--news-pause", type=float, default=1.5)
     parser.add_argument("--calendar-pause", type=float, default=1.5)
