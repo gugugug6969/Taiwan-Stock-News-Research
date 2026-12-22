@@ -4,19 +4,19 @@
 備份程式只封存 `data/raw/`、`data/state/`、`data/logs/`，不會把 API Key、程式碼或 Git 設定放進資料備份。每次產生一個帶 UTC 時間戳記的 ZIP，並附 SHA-256 清單。
 
 ## A. 在 Codespaces 設定 Google Drive（一次性）
-1. 在 Codespaces Terminal 執行 `mkdir -p .secrets`。\n2. 在 Codespaces Terminal 執行 `rclone config --config .secrets/rclone.conf`。
+1. 在 Codespaces Terminal 執行 `mkdir -p .secrets`。
+2. 在 Codespaces Terminal 執行 `rclone config --config .secrets/rclone.conf`。
 3. 選擇新增 remote（new remote），名稱輸入 `gdrive`。
 4. Storage 選 Google Drive。
 5. 使用預設 client ID / client secret 即可；scope 選可建立與管理檔案的完整 Drive 權限（通常是 drive）。
 6. 若詢問是否使用自動設定，依 Codespaces 終端機提供的驗證網址在瀏覽器完成 Google 登入與授權。若無法自動開啟，依 rclone 提示使用另一台有瀏覽器的裝置完成授權並貼回驗證碼。
 7. 完成後測試：`rclone --config .secrets/rclone.conf lsd gdrive:`。確認能列出 Drive 資料夾。
-8. 不要把 rclone.conf、OAuth token 或任何憑證提交到 GitHub。設定檔放在已列入 `.gitignore` 的 `.secrets/` 目錄。刪除 Codespace 前仍須確認外部備份完成。
+8. 不要把 rclone.conf、OAuth token 或任何憑證提交到 GitHub。設定檔放在已列入 `.gitignore` 的 `.secrets/` 目錄，備份程式會自動指定此設定檔。刪除 Codespace 前仍須確認外部備份完成。
 
 ## B. 設定備份目的地
 在 Codespaces Terminal 執行：
 ```bash
-echo 'export GDRIVE_REMOTE="gdrive:"' >> ~/.bashrc
-source ~/.bashrc
+export GDRIVE_REMOTE="gdrive:"
 ```
 這個設定代表備份會放到 Google Drive 的 `Taiwan-Stock-News-Research/backups` 資料夾。
 
