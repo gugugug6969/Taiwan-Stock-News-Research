@@ -1,44 +1,133 @@
-"""Download monthly historical calendar slices for US and Taiwan."""
+"""Resumable monthly historical economic-calendar collector.
+
+This script does not run unless explicitly invoked. It preserves each provider
+JSON response, checkpoints only after successful persistence, and retries
+transient HTTP/JSON/filesystem failures.
+"""
+from __future__ import annotations
+
 import argparse
+import json
 import os
+import time
 from datetime import date
+from pathlib import Path
+
 import pandas as pd
+import requests
 
 from calendar_tradingeconomics import fetch_calendar
 
+STATE_PATH = Path("data/state/economic_calendar_state.json")
+ERROR_PATH = Path("data/logs/economic_calendar_errors.csv")
+RAW_DIR = Path("data/raw/economic_calendar")
+RESPONSE_DIR = Path("data/source_responses/economic_calendar")
+
+
 def month_ranges(start: str, end: str):
-    a, b = date.fromisoformat(start), date.fromisoformat(end)
-    if a > b:
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if first > last:
         raise ValueError("start must be <= end")
-    y, m = a.year, a.month
-    while (y, m) <= (b.year, b.month):
-        first = date(y, m, 1)
-        if m == 12:
-            next_month = date(y + 1, 1, 1)
-        else:
-            next_month = date(y, m + 1, 1)
-        left = max(a, first)
-        right = min(b, date.fromordinal(next_month.toordinal() - 1))
+    year, month = first.year, first.month
+    while (year, month) <= (last.year, last.month):
+        month_start = date(year, month, 1)
+        next_month = date(year + (month == 12), 1 if month == 12 else month + 1, 1)
+        left = max(first, month_start)
+        right = min(last, date.fromordinal(next_month.toordinal() - 1))
         yield left.isoformat(), right.isoformat()
-        y, m = next_month.year, next_month.month
+        year, month = next_month.year, next_month.month
+
+
+def load_state():
+    if STATE_PATH.exists():
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    return {"completed": []}
+
+
+def save_state(state):
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp = STATE_PATH.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temp, STATE_PATH)
+
+
+def append_rows(path: Path, rows: list[dict]):
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(
+        path, mode="a", header=not path.exists(), index=False, encoding="utf-8-sig"
+    )
+
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--start", default="2023-01-01")
-    p.add_argument("--end", default="2026-12-22")
-    p.add_argument("--countries", nargs="+", default=["united states", "taiwan"])
-    p.add_argument("--out", default="data/raw/calendar_history.csv")
-    args = p.parse_args()
-    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    rows = []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default="2023-01-01")
+    parser.add_argument("--end", default="2026-12-31")
+    parser.add_argument("--countries", nargs="+", default=["united states", "taiwan"])
+    parser.add_argument("--pause", type=float, default=1.5)
+    parser.add_argument("--retries", type=int, default=5)
+    args = parser.parse_args()
+
+    windows = list(month_ranges(args.start, args.end))
+    if args.pause < 0 or args.retries < 1:
+        parser.error("--pause must be >= 0 and --retries must be >= 1")
+
+    for directory in (RAW_DIR, RESPONSE_DIR, STATE_PATH.parent, ERROR_PATH.parent):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    state = load_state()
+    completed = set(state.get("completed", []))
+    total = len(args.countries) * len(windows)
+
     for country in args.countries:
-        for start, end in month_ranges(args.start, args.end):
-            print(f"Fetching {country}: {start} - {end}")
-            rows.extend(fetch_calendar(country, start, end))
-            pd.DataFrame(rows).drop_duplicates(
-                subset=["CalendarId", "Date", "Country", "Event"], keep="last"
-            ).to_csv(args.out, index=False, encoding="utf-8-sig")
-    print(f"Saved {len(rows)} raw rows to {args.out}")
+        country_key = country.lower().replace(" ", "_")
+        output = RAW_DIR / f"{country_key}.csv"
+        for start, end in windows:
+            task_id = f"{country_key}|{start}|{end}"
+            if task_id in completed:
+                continue
+
+            last_error = None
+            for attempt in range(1, args.retries + 1):
+                try:
+                    rows, raw_json = fetch_calendar(country, start, end)
+                    response_dir = RESPONSE_DIR / country_key
+                    response_dir.mkdir(parents=True, exist_ok=True)
+                    response_path = response_dir / f"{start}_{end}.json"
+                    temp_response = response_path.with_suffix(".json.tmp")
+                    temp_response.write_bytes(raw_json)
+                    os.replace(temp_response, response_path)
+
+                    append_rows(output, rows)
+                    completed.add(task_id)
+                    state["completed"] = sorted(completed)
+                    state["last_successful_task"] = task_id
+                    state["last_successful_at_utc"] = pd.Timestamp.now(tz="UTC").isoformat()
+                    save_state(state)
+                    print(f"[OK] {task_id}: rows={len(rows)}; raw={response_path}")
+                    last_error = None
+                    break
+                except (requests.RequestException, ValueError, OSError, json.JSONDecodeError) as exc:
+                    last_error = exc
+                    if attempt < args.retries:
+                        wait = min(60, args.pause * (2 ** (attempt - 1)))
+                        print(f"[RETRY] {task_id}: {attempt}/{args.retries}: {exc}")
+                        time.sleep(wait)
+
+            if last_error is not None:
+                append_rows(ERROR_PATH, [{
+                    "task_id": task_id,
+                    "country": country,
+                    "error": repr(last_error),
+                    "failed_at_utc": pd.Timestamp.now(tz="UTC").isoformat(),
+                }])
+                print(f"[ERROR] {task_id}: {last_error}")
+            time.sleep(args.pause)
+
+    print(f"Finished. completed_windows={len(completed)}/{total}")
+    print("Forecast/Previous vintage status remains PIT-unverified; do not treat as point-in-time data.")
+
 
 if __name__ == "__main__":
     main()
