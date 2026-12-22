@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import subprocess
 import sys
@@ -42,6 +43,21 @@ def main() -> None:
     except subprocess.CalledProcessError as exc:
         failures.append(f"news runner exit={exc.returncode}")
         print(f"[ERROR] News runner stopped; completed windows remain checkpointed: {exc}", flush=True)
+
+    # Supplement the Google News discovery index with CNYES' source-specific
+    # Taiwan-stock archive (upstream documents about two years of empirical reach).
+    if importlib.util.find_spec("tw_crawler") is None:
+        failures.append("CNYES adapter not installed; run pip install -r requirements-external.txt")
+        print("[SKIP] Optional tw_crawler package missing; CNYES backfill was not started.", flush=True)
+    else:
+        try:
+            run([
+                sys.executable, "cnyes_news_run.py",
+                "--start", args.start, "--end", args.end,
+            ])
+        except subprocess.CalledProcessError as exc:
+            failures.append(f"CNYES runner exit={exc.returncode}")
+            print(f"[ERROR] CNYES runner stopped; completed dates remain checkpointed: {exc}", flush=True)
 
     if not os.getenv("TE_API_KEY"):
         print("[SKIP] TE_API_KEY is not configured; calendar collection was not started.", flush=True)
