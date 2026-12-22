@@ -23,6 +23,35 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def verify_archive(archive: Path) -> tuple[bool, str]:
+    """Verify ZIP integrity and every archived file against its SHA-256 manifest."""
+    try:
+        with zipfile.ZipFile(archive, "r") as zf:
+            bad_member = zf.testzip()
+            if bad_member:
+                return False, f"Corrupt ZIP member: {bad_member}"
+            manifest_name = "BACKUP_MANIFEST_SHA256.txt"
+            if manifest_name not in zf.namelist():
+                return False, "Missing SHA-256 manifest"
+            manifest_text = zf.read(manifest_name).decode("utf-8")
+            expected = {}
+            for line in manifest_text.splitlines():
+                if not line.strip():
+                    continue
+                digest, name = line.split("  ", 1)
+                expected[name] = digest
+            actual_names = set(zf.namelist()) - {manifest_name}
+            if actual_names != set(expected):
+                return False, "Manifest file list does not match ZIP contents"
+            for name, digest in expected.items():
+                actual = hashlib.sha256(zf.read(name)).hexdigest()
+                if actual != digest:
+                    return False, f"SHA-256 mismatch: {name}"
+        return True, f"Verified {len(expected)} files"
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, ValueError) as exc:
+        return False, f"Backup verification failed: {exc}"
+
+
 def main() -> None:
     BACKUPS.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -47,6 +76,10 @@ def main() -> None:
     print(f"Created: {archive}")
     print(f"Size: {archive.stat().st_size:,} bytes")
     print(f"Files included: {len(manifest)}")
+    valid, message = verify_archive(archive)
+    print(message)
+    if not valid:
+        raise RuntimeError("Backup archive failed verification; upload cancelled.")
 
     remote = os.getenv("GDRIVE_REMOTE", "").strip()
     if remote:
