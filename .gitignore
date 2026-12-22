@@ -3,3 +3,6 @@ __pycache__/
 .env
 data/
 *.py[cod]
+
+# Local credentials (never commit)
+.secrets/
