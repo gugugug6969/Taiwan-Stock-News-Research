@@ -22,16 +22,17 @@ python main.py --mode sample --days 7
 ``
 此功能只適合近期測試，不代表歷史新聞完整。
 
-## B. 指定歷史日期區間新聞搜尋
-```python
-from historical_news_search import crawl_date_range
-rows = crawl_date_range(
-    query='"Federal Reserve" OR Fed OR FOMC interest rates inflation jobs GDP',
-    market="US", start="2023-01-01", end="2023-01-31",
-    window_days=7
-)
+## B. 歷史新聞日期區間蒐集（可斷點續跑）
+```bash
+python historical_news_run.py --start 2023-01-01 --end 2026-12-31 --window-days 7
 ``
-注意：Google News RSS 的日期搜尋只是候選新聞發現方式，搜尋索引不保證完整，不能把缺漏當成沒有新聞。正式論文資料需另行驗證歷史涵蓋率及來源授權。
+- 每個搜尋日期區間完成後立即寫入 CSV 與 JSON 進度檔。
+- 中斷後再次執行會跳過已完成區間。
+- 原始新聞輸出：`data/raw/historical_news_raw.csv`
+- 進度檔：`data/state/historical_news_state.json`
+- 錯誤紀錄：`data/logs/historical_news_errors.csv`
+
+**重要：** Google News RSS 日期搜尋只是候選新聞發現方式，搜尋索引不保證完整。不能把缺漏當成沒有新聞，也不能把這個輸出直接宣稱為完整歷史新聞母體。正式論文資料需驗證來源歷史涵蓋率及授權。
 
 ## C. 歷史經濟日曆
 先設定環境變數 `TE_API_KEY`，再執行：
@@ -50,6 +51,7 @@ python economic_calendar_run.py --start 2023-01-01 --end 2026-12-31
 ## 檔案
 - `news_crawler.py`：近期 RSS 搜尋。
 - `historical_news_search.py`：歷史日期區間 RSS 候選搜尋。
+- `historical_news_run.py`：歷史新聞批次與斷點續跑。
 - `calendar_tradingeconomics.py`：Trading Economics 歷史日曆 API。
 - `economic_calendar_run.py`：按月份切片下載日曆。
 - `docs/DATA_SOURCE_LIMITATIONS.md`：資料來源限制與防止未來資訊偏誤。
@@ -58,5 +60,5 @@ python economic_calendar_run.py --start 2023-01-01 --end 2026-12-31
 ## 後續工作
 1. 驗證新聞來源 2023–2026 實際涵蓋率與授權。
 2. 取得並驗證 Trading Economics PIT 權限與欄位意義。
-3. 增加可恢復的逐區間 checkpoint、原始回應備份及錯誤重試。
-4. 加入官方台灣經濟資料來源、品質報表與人工標註匯出。
+3. 加入原始回應備份、品質報表與人工標註匯出。
+4. 加入台灣官方經濟資料來源。
