@@ -59,13 +59,13 @@ class TestCalendarPipeline(unittest.TestCase):
             digest = hashlib.sha256(payload).hexdigest()
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
                 zf.writestr("data/raw/sample.csv", payload)
-                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\\n")
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\n")
             self.assertEqual(verify_archive(archive), (True, "Verified 1 files"))
 
             tampered = Path(tmp) / "tampered.zip"
             with zipfile.ZipFile(tampered, "w", zipfile.ZIP_DEFLATED) as zf:
                 zf.writestr("data/raw/sample.csv", b"changed")
-                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\\n")
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\n")
             ok, message = verify_archive(tampered)
             self.assertFalse(ok)
             self.assertIn("SHA-256 mismatch", message)
