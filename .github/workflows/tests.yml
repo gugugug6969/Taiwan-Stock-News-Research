@@ -2,9 +2,10 @@ name: Python tests
 
 on:
   push:
-    branches: [main, crawler-v0.2]
+    branches: [main, crawler-v0.2, crawler-v0.3-rebuild]
   pull_request:
-    branches: [main]
+    branches: [main, crawler-v0.2, crawler-v0.3-rebuild]
+
 jobs:
   test:
     runs-on: ubuntu-latest
