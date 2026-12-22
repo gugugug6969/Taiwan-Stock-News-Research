@@ -42,7 +42,7 @@ def stable_news_id(url: str) -> str:
     return hashlib.sha256(("CNYES|" + url.strip()).encode("utf-8")).hexdigest()[:24]
 
 
-def normalize_articles(articles: list[dict]) -> list[dict]:
+def normalize_articles(articles: list[dict], raw_timestamps: dict[str, int] | None = None) -> list[dict]:
     rows = []
     for article in articles:
         day = str(article.get("Date", "")).strip()
@@ -60,7 +60,7 @@ def normalize_articles(articles: list[dict]) -> list[dict]:
             "summary": str(article.get("HashTag", "") or ""),
             "content": str(article.get("Content", "") or ""),
             "content_status": "available" if article.get("Content") else "empty",
-            "published_raw": "",
+            "published_raw": str((raw_timestamps or {}).get(url.rsplit("/", 1)[-1], "")),
             "source_timezone": "Asia/Taipei",
             "published_at_utc": published_tw.astimezone(UTC).isoformat(),
             "published_at_taipei": published_tw.isoformat(),
@@ -133,6 +133,7 @@ def collect_day(day: date, page_pause: float = 0.5) -> tuple[list[dict], int]:
     start_at, end_at = _date_range_timestamps(day.isoformat())
     page, last_page = 1, 1
     articles: list[dict] = []
+    raw_timestamps: dict[str, int] = {}
     while page <= last_page:
         if page > MAX_PAGES:
             raise RuntimeError(f"Source pagination cap reached: {MAX_PAGES} pages")
@@ -144,12 +145,15 @@ def collect_day(day: date, page_pause: float = 0.5) -> tuple[list[dict], int]:
             last_page = int(items_data.get("last_page", 1) or 1)
         if not news_list:
             break
+        for item in news_list:
+            if item.get("newsId") is not None and item.get("publishAt") is not None:
+                raw_timestamps[str(item["newsId"])] = int(item["publishAt"])
         matched, _ = parse_news_items(news_list, day.isoformat())
         articles.extend(matched)
         page += 1
         if page <= last_page:
             time.sleep(page_pause)
-    return normalize_articles(articles), page - 1
+    return normalize_articles(articles, raw_timestamps), page - 1
 
 
 def main() -> None:
