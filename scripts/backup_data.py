@@ -87,7 +87,7 @@ def main() -> None:
     if not valid:
         raise RuntimeError("Backup archive failed verification; upload cancelled.")
 
-    remote = os.getenv("GDRIVE_REMOTE", "").strip()
+    remote = os.getenv("GDRIVE_REMOTE", "gdrive:").strip()
     if remote:
         destination = f"{remote.rstrip('/')}/Taiwan-Stock-News-Research/backups"
         subprocess.run(
