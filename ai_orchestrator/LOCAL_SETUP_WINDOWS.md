@@ -51,6 +51,7 @@ In first-time setup / Settings:
 3. Keep API key fields blank if the local Gemini CLI Google login is already available to that backend.
 4. Do not choose OpenHands Cloud or any paid hosted backend.
 5. Select only the dedicated research project workspace.
+6. Gemini CLI automatically reads the repository's GEMINI.md instructions; keep that file in the repository root.
 
 OpenHands' ACP documentation says a local backend can reuse the Gemini CLI Google login cached on that same machine; the documented credential file is under ~/.gemini/. If the backend cannot see the login, stop and report the error. Do not create a paid credential as a workaround.
 
@@ -73,7 +74,7 @@ Do not place this workspace inside a synchronized cloud-drive root. The existing
 
 In OpenHands, open a new conversation using the Gemini CLI agent and this repository workspace. Send this exact first task:
 
-    Read AGENTS.md and ai_orchestrator/POLICY.md. Do not modify any files.
+    Read GEMINI.md, AGENTS.md, and ai_orchestrator/POLICY.md. Do not modify any files.
     Report:
     1. Current Git branch and working-tree status.
     2. The top-level project structure.
