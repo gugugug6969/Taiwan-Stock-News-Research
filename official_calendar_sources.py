@@ -23,8 +23,9 @@ TIMEOUT = 45
 
 BLS_YEAR_URL = "https://www.bls.gov/schedule/{year}/home.htm"
 FED_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-TW_DGBAS_URL = "https://eng.stat.gov.tw/sdds/cp.aspx?n=4180&s=1795"
-TW_CBC_URL = "https://www.cbc.gov.tw/en/cp-515-102276-849a0-2.html"
+TW_DGBAS_URL = "https://eng.stat.gov.tw/News_NoticeCalendar_EN.aspx?n=4011&year={year}"
+TW_CBC_URL = "https://www.cbc.gov.tw/en/lp-1025-2.html"
+TW_CBC_PAGE_URL = "https://www.cbc.gov.tw/en/lp-1025-2-{page}-20.html"
 
 
 def get_page(url: str) -> tuple[str, bytes]:
@@ -215,20 +216,108 @@ def _parse_official_calendar_table(html: str, country: str, source: str, url: st
     unique = {(r["event_date"], r["event_name"], r["source"]): r for r in rows}
     return sorted(unique.values(), key=lambda r: (r["event_date"], r["event_name"]))
 
-def fetch_taiwan_dgbas() -> tuple[list[dict], bytes]:
-    html, raw = get_page(TW_DGBAS_URL)
-    rows = _parse_official_calendar_table(html, "TW", "DGBAS SDDS", TW_DGBAS_URL)
-    return rows, raw
+def fetch_taiwan_dgbas_year(year: int) -> tuple[list[dict], bytes]:
+    url = TW_DGBAS_URL.format(year=year)
+    html, raw = get_page(url)
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    month_numbers = {
+        "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+        "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    }
+    for table in soup.find_all("table"):
+        trs = table.find_all("tr")
+        header_cells = []
+        header_months = []
+        header_years = []
+        for tr in trs[:5]:
+            cells = [" ".join(c.stripped_strings) for c in tr.find_all(["th", "td"])]
+            parsed = []
+            for cell in cells:
+                match = re.search(
+                    r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})\b",
+                    cell, re.I
+                )
+                if not match:
+                    match = re.search(
+                        r"\b(20\d{2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\b",
+                        cell, re.I
+                    )
+                    if match:
+                        parsed.append((month_numbers[match.group(2).lower()], int(match.group(1))))
+                else:
+                    parsed.append((month_numbers[match.group(1).lower()], int(match.group(2))))
+            if len(parsed) >= 3:
+                header_cells, header_months = cells, [x[0] for x in parsed]
+                header_years = [x[1] for x in parsed]
+                break
+        if not header_months:
+            continue
+        for tr in trs[1:]:
+            cells = [" ".join(c.stripped_strings) for c in tr.find_all(["th", "td"])]
+            if len(cells) < len(header_months) + 2:
+                continue
+            # DGBAS table starts with serial number, agency, and data item;
+            # month columns follow. Use the final N cells to tolerate merged cells.
+            offset = len(cells) - len(header_months)
+            title = cells[2] if len(cells) > 2 else cells[0]
+            if not title or title in {"^", "Release Form"}:
+                continue
+            for i, (release_month, release_year) in enumerate(zip(header_months, header_years)):
+                cell = cells[offset + i]
+                match = re.search(r"\b(NLT\s*)?(\d{1,2})\s*(?:\d{1,2}:\d{2})?\s*\(", cell, re.I)
+                if not match:
+                    continue
+                day = int(match.group(2))
+                try:
+                    event_date = datetime(release_year, release_month, day).date().isoformat()
+                except ValueError:
+                    continue
+                rows.append(_base_row(
+                    "TW", event_date, title + (" (no later than)" if match.group(1) else ""),
+                    "official_statistics", "DGBAS Advance Release Calendar", url,
+                    "", "Asia/Taipei"
+                ))
+    unique = {(r["event_date"], r["event_name"]): r for r in rows}
+    return sorted(unique.values(), key=lambda r: (r["event_date"], r["event_name"])), raw
 
 
-def fetch_taiwan_cbc() -> tuple[list[dict], bytes]:
-    html, raw = get_page(TW_CBC_URL)
-    rows = _parse_official_calendar_table(html, "TW", "Central Bank of Taiwan", TW_CBC_URL)
-    return rows, raw
-
+def fetch_taiwan_cbc_page(page: int) -> tuple[list[dict], bytes, str]:
+    url = TW_CBC_URL if page == 1 else TW_CBC_PAGE_URL.format(page=page)
+    html, raw = get_page(url)
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(c.stripped_strings) for c in tr.find_all(["th", "td"])]
+        text = " ".join(cells) if cells else " ".join(tr.stripped_strings)
+        match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", text)
+        if not match or not re.search(r"monetary policy|discount rate|policy meeting", text, re.I):
+            continue
+        try:
+            event_date = datetime(int(match.group(1)), int(match.group(2)), int(match.group(3))).date().isoformat()
+        except ValueError:
+            continue
+        title = re.sub(r"\s+", " ", text).strip()
+        rows.append(_base_row("TW", event_date, title, "monetary_policy",
+                              "Central Bank of Taiwan", url, "", "Asia/Taipei"))
+    # Some CBC list layouts are div/list based rather than tables.
+    if not rows:
+        for item in soup.find_all(["li", "p", "div"]):
+            text = re.sub(r"\s+", " ", item.get_text(" ", strip=True))
+            match = re.search(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", text)
+            if not match or not re.search(r"monetary policy|discount rate|policy meeting", text, re.I):
+                continue
+            try:
+                event_date = datetime(int(match.group(1)), int(match.group(2)), int(match.group(3))).date().isoformat()
+            except ValueError:
+                continue
+            rows.append(_base_row("TW", event_date, text, "monetary_policy",
+                                  "Central Bank of Taiwan", url, "", "Asia/Taipei"))
+    unique = {(r["event_date"], r["event_name"]): r for r in rows}
+    return sorted(unique.values(), key=lambda r: (r["event_date"], r["event_name"])), raw, url
 
 def collect_official_calendars(start_year: int, end_year: int):
-    """Return source results independently so one unavailable publisher won't hide others."""
+    """Return independent official-source results so one failure won't hide others."""
     results = []
     for year in range(start_year, end_year + 1):
         try:
@@ -236,18 +325,25 @@ def collect_official_calendars(start_year: int, end_year: int):
             results.append(("US", f"bls_{year}", rows, raw, BLS_YEAR_URL.format(year=year), None))
         except Exception as exc:
             results.append(("US", f"bls_{year}", [], b"", BLS_YEAR_URL.format(year=year), repr(exc)))
+        try:
+            rows, raw = fetch_taiwan_dgbas_year(year)
+            results.append(("TW", f"dgbas_{year}", rows, raw, TW_DGBAS_URL.format(year=year), None))
+        except Exception as exc:
+            results.append(("TW", f"dgbas_{year}", [], b"", TW_DGBAS_URL.format(year=year), repr(exc)))
+
     try:
         rows, raw = fetch_us_fomc()
         results.append(("US", "fomc", rows, raw, FED_FOMC_URL, None))
     except Exception as exc:
         results.append(("US", "fomc", [], b"", FED_FOMC_URL, repr(exc)))
-    for key, source, fn, url in (
-        ("dgbas", "DGBAS SDDS", fetch_taiwan_dgbas, TW_DGBAS_URL),
-        ("cbc", "Central Bank of Taiwan", fetch_taiwan_cbc, TW_CBC_URL),
-    ):
+
+    # CBC monetary-policy release archive is paginated; collect the available
+    # archive pages and retain page-level raw HTML for audit.
+    for page in range(1, 9):
         try:
-            rows, raw = fn()
-            results.append(("TW", key, rows, raw, url, None))
+            rows, raw, url = fetch_taiwan_cbc_page(page)
+            results.append(("TW", f"cbc_monetary_policy_page_{page}", rows, raw, url, None))
         except Exception as exc:
-            results.append(("TW", key, [], b"", url, repr(exc)))
+            url = TW_CBC_URL if page == 1 else TW_CBC_PAGE_URL.format(page=page)
+            results.append(("TW", f"cbc_monetary_policy_page_{page}", [], b"", url, repr(exc)))
     return results
