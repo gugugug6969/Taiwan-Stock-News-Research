@@ -62,3 +62,9 @@ python economic_calendar_run.py --start 2023-01-01 --end 2026-12-22
 2. 取得並驗證 Trading Economics PIT 權限與欄位意義。
 3. 加入原始回應備份、品質報表與人工標註匯出。
 4. 加入台灣官方經濟資料來源。
+
+## 操作手冊
+Windows 與 Google Colab 的逐步操作、安裝方式、API Key 安全設定及小樣本測試，請看 [docs/QUICK_START_TW.md](docs/QUICK_START_TW.md)。
+
+## 自動測試
+GitHub Actions workflow 位於 `.github/workflows/tests.yml`，會安裝依賴、編譯 Python 檔案並執行 unittest。
