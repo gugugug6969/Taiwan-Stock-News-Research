@@ -99,6 +99,8 @@ def main():
         print(f"Some official sources failed or returned no parseable events; inspect {ERROR_PATH}", flush=True)
     if not args.no_backup and all_rows:
         subprocess.run([sys.executable, "scripts/backup_data.py"], check=True)
+    if errors:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
