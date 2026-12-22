@@ -75,7 +75,11 @@ def main():
     parser.add_argument("--countries", nargs="+", default=["united states", "taiwan"])
     parser.add_argument("--pause", type=float, default=1.5)
     parser.add_argument("--retries", type=int, default=5)
+    parser.add_argument("--backup-every", type=int, default=12,
+                        help="Create a verified backup every N completed country-months; 0 disables periodic backups.")
     args = parser.parse_args()
+    if args.backup_every < 0:
+        parser.error("--backup-every must be >= 0")
 
     try:
         windows = list(month_ranges(args.start, args.end))
@@ -123,6 +127,13 @@ def main():
                     state["last_successful_task"] = task_id
                     state["last_successful_at_utc"] = pd.Timestamp.now(tz="UTC").isoformat()
                     save_state(state)
+                    successful_since_backup = int(state.get("successful_since_backup", 0)) + 1
+                    state["successful_since_backup"] = successful_since_backup
+                    if args.backup_every and successful_since_backup >= args.backup_every:
+                        import subprocess, sys
+                        subprocess.run([sys.executable, "scripts/backup_data.py"], check=True)
+                        state["successful_since_backup"] = 0
+                        save_state(state)
                     print(f"[OK] {task_id}: rows={len(rows)}; raw={response_path}")
                     last_error = None
                     break
