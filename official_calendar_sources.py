@@ -154,16 +154,25 @@ def _parse_official_calendar_table(html: str, country: str, source: str, url: st
         table_rows = table.find_all("tr")
         if not table_rows:
             continue
-        header_cells = [" ".join(c.stripped_strings) for c in table_rows[0].find_all(["th", "td"])]
-        if not any("release" in cell.lower() for cell in header_cells):
+        top_rows = table_rows[:5]
+        top_text = " ".join(" ".join(c.stripped_strings) for tr in top_rows for c in tr.find_all(["th", "td"]))
+        if "release" not in top_text.lower() and "發布" not in top_text:
             continue
-        release_months = []
-        for cell in header_cells:
-            token = re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", cell, re.I)
-            release_months.append(month_numbers[token.group(1).lower()] if token else None)
+        month_headers = []
+        for tr in top_rows:
+            for cell in tr.find_all(["th", "td"]):
+                token = re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", " ".join(cell.stripped_strings), re.I)
+                if token:
+                    month_headers.append(month_numbers[token.group(1).lower()])
+        if not month_headers:
+            continue
 
         for tr in table_rows[1:]:
             cells = [" ".join(cell.stripped_strings) for cell in tr.find_all(["th", "td"])]
+            offset = len(cells) - len(month_headers)
+            if offset < 1:
+                continue
+            release_months = [None] * offset + month_headers
             if len(cells) < 2:
                 continue
             title = cells[0].strip()
