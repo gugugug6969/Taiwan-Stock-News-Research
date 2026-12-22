@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "project": "Taiwan-Stock-News-Research",
+  "target_branch": "crawler-v0.3-rebuild",
+  "rules": {
+    "sentiment_judge": "ChatGPT web only",
+    "training_development_period": "2023-01-01/2025-12-31",
+    "out_of_sample_period": "2026-01-01/2026-12-31",
+    "paid_api_fallback": false,
+    "auto_merge_requires_all_checks": true
+  },
+  "tasks": [
+    {
+      "id": "ORCH-001",
+      "title": "Implement provider-neutral free-tier AI adapter",
+      "status": "pending",
+      "priority": 1,
+      "auto_merge": true,
+      "allowed_paths": ["ai_orchestrator/**", "tests/test_ai_orchestrator_*.py", ".github/workflows/ai-orchestrator.yml"],
+      "acceptance": [
+        "Gemini and Groq adapters use environment variables without printing secret values",
+        "429/quota errors pause and persist state rather than switching to paid billing",
+        "provider responses are parsed as structured data and validated",
+        "no sentiment-labeling capability or prompt is included"
+      ]
+    },
+    {
+      "id": "ORCH-002",
+      "title": "Implement strict patch validator and isolated task execution",
+      "status": "pending",
+      "priority": 2,
+      "auto_merge": true,
+      "allowed_paths": ["ai_orchestrator/**", "tests/test_ai_orchestrator_*.py"],
+      "acceptance": [
+        "only explicitly allowlisted source files can be modified",
+        "protected research data, secrets, sentiment definitions, and research design are immutable",
+        "model output cannot trigger arbitrary shell commands",
+        "patch size and file count limits are enforced"
+      ]
+    },
+    {
+      "id": "ORCH-003",
+      "title": "Implement durable task ledger, retry and resume",
+      "status": "pending",
+      "priority": 3,
+      "auto_merge": true,
+      "allowed_paths": ["ai_orchestrator/**", "tests/test_ai_orchestrator_*.py"],
+      "acceptance": [
+        "task states survive workflow restarts",
+        "quota and transient failures pause safely",
+        "completed tasks are not repeated",
+        "a task is complete only after verified merge"
+      ]
+    },
+    {
+      "id": "ORCH-004",
+      "title": "Implement GitHub Actions autonomous development workflow",
+      "status": "pending",
+      "priority": 4,
+      "auto_merge": true,
+      "allowed_paths": ["ai_orchestrator/**", ".github/workflows/ai-orchestrator.yml", "tests/test_ai_orchestrator_*.py"],
+      "acceptance": [
+        "manual dispatch and bounded scheduled runs are supported",
+        "workflow uses least-privilege permissions",
+        "pull requests are isolated and merge only after required checks",
+        "workflow never changes repository secrets or branch protection"
+      ]
+    },
+    {
+      "id": "ORCH-005",
+      "title": "Integrate project backlog and generate progress reports",
+      "status": "pending",
+      "priority": 5,
+      "auto_merge": true,
+      "allowed_paths": ["ai_orchestrator/**", "docs/**", "tests/test_ai_orchestrator_*.py"],
+      "acceptance": [
+        "research project backlog is decomposed into bounded engineering tasks",
+        "progress report distinguishes verified completion from planned work",
+        "research design decisions are escalated for human approval"
+      ]
+    }
+  ]
+}
