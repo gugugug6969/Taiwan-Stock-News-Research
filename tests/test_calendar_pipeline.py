@@ -71,5 +71,63 @@ class TestCalendarPipeline(unittest.TestCase):
             self.assertIn("SHA-256 mismatch", message)
 
 
+    def test_restore_extracts_only_to_empty_destination(self):
+        from scripts.verify_restore import verify_and_restore
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "backup.zip"
+            payload = b"restore-me"
+            digest = hashlib.sha256(payload).hexdigest()
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("data/raw/sample.csv", payload)
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\\n")
+            destination = root / "restore"
+            ok, message = verify_and_restore(archive, destination)
+            self.assertTrue(ok, message)
+            self.assertEqual((destination / "data/raw/sample.csv").read_bytes(), payload)
+
+            blocked = root / "not-empty"
+            blocked.mkdir()
+            (blocked / "keep.txt").write_text("keep")
+            ok, message = verify_and_restore(archive, blocked)
+            self.assertFalse(ok)
+            self.assertTrue((blocked / "keep.txt").exists())
+
+    def test_restore_rejects_path_traversal(self):
+        from scripts.verify_restore import verify_and_restore
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "unsafe.zip"
+            payload = b"bad"
+            digest = hashlib.sha256(payload).hexdigest()
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("../escape.txt", payload)
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  ../escape.txt\\n")
+            ok, message = verify_and_restore(archive, root / "restore")
+            self.assertFalse(ok)
+            self.assertIn("Unsafe archive path", message)
+
+    @patch("economic_calendar_run.time.sleep")
+    @patch("economic_calendar_run.fetch_calendar", return_value=([{"Event": "CPI"}], b"[]"))
+    def test_runner_checkpoint_prevents_refetch(self, mocked_fetch, _sleep):
+        import sys
+        import economic_calendar_run as runner
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(runner, "STATE_PATH", root / "state.json"), \\
+                 patch.object(runner, "ERROR_PATH", root / "errors.csv"), \\
+                 patch.object(runner, "RAW_DIR", root / "raw"), \\
+                 patch.object(runner, "RESPONSE_DIR", root / "responses"), \\
+                 patch.object(sys, "argv", ["economic_calendar_run.py", "--start", "2023-01-01",
+                                            "--end", "2023-01-31", "--countries", "taiwan",
+                                            "--pause", "0"]):
+                runner.main()
+                runner.main()
+            self.assertEqual(mocked_fetch.call_count, 1)
+            self.assertTrue((root / "responses/taiwan/2023-01-01_2023-01-31.json").exists())
+            state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(state["completed"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
