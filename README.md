@@ -54,7 +54,7 @@ python economic_calendar_run.py --start 2023-01-01 --end 2026-12-22
 - `historical_news_run.py`：歷史新聞批次與斷點續跑。
 - `calendar_tradingeconomics.py`：Trading Economics 歷史日曆 API。
 - `economic_calendar_run.py`：按月份切片下載日曆。
-- `docs/DATA_SOURCE_LIMITATIONS.md`：資料來源限制與防止未來資訊偏誤。
+- `docs/DATA_SOURCE_LIMITATIONS.md`：資料來源限制與防止未來資訊偏誤。\n- `docs/BACKUP_AND_RESTORE_TW.md`：Google Drive＋本機雙重備份與還原。\n- `scripts/backup_data.py`：建立含 SHA-256 清單的資料備份 ZIP，可選擇上傳 Google Drive。
 - `tests/test_crawler_helpers.py`：日期切片單元測試。
 
 ## 後續工作
