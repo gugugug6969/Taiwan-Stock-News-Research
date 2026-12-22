@@ -1,14 +1,14 @@
 """Resumable monthly historical economic-calendar collector.
 
-This script does not run unless explicitly invoked. It preserves each provider
-JSON response, checkpoints only after successful persistence, and retries
-transient HTTP/JSON/filesystem failures.
+This script is opt-in. It preserves raw provider JSON, checkpoints successful
+monthly partitions, and retries transient request or persistence failures.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import time
 from datetime import date
 from pathlib import Path
@@ -52,11 +52,20 @@ def save_state(state):
 
 
 def write_partition(path: Path, rows: list[dict]):
-    """Atomically replace one country/month partition; safe to retry after a crash."""
+    """Atomically replace a country/month CSV partition, making retries idempotent."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
     pd.DataFrame(rows).to_csv(temp, index=False, encoding="utf-8-sig")
     os.replace(temp, path)
+
+
+def append_rows(path: Path, rows: list[dict]):
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(
+        path, mode="a", header=not path.exists(), index=False, encoding="utf-8-sig"
+    )
 
 
 def main():
@@ -68,9 +77,14 @@ def main():
     parser.add_argument("--retries", type=int, default=5)
     args = parser.parse_args()
 
-    windows = list(month_ranges(args.start, args.end))
+    try:
+        windows = list(month_ranges(args.start, args.end))
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.pause < 0 or args.retries < 1:
         parser.error("--pause must be >= 0 and --retries must be >= 1")
+    if not args.countries:
+        parser.error("at least one country is required")
 
     for directory in (RAW_DIR, RESPONSE_DIR, STATE_PATH.parent, ERROR_PATH.parent):
         directory.mkdir(parents=True, exist_ok=True)
@@ -80,8 +94,8 @@ def main():
     total = len(args.countries) * len(windows)
 
     for country in args.countries:
-        country_key = country.lower().replace(" ", "_")
-            for start, end in windows:
+        country_key = re.sub(r"[^a-z0-9_-]+", "_", country.lower()).strip("_")
+        for start, end in windows:
             task_id = f"{country_key}|{start}|{end}"
             if task_id in completed:
                 continue
@@ -90,6 +104,7 @@ def main():
             for attempt in range(1, args.retries + 1):
                 try:
                     rows, raw_json = fetch_calendar(country, start, end)
+
                     response_dir = RESPONSE_DIR / country_key
                     response_dir.mkdir(parents=True, exist_ok=True)
                     response_path = response_dir / f"{start}_{end}.json"
@@ -99,6 +114,7 @@ def main():
 
                     partition = RAW_DIR / country_key / f"{start[:7]}.csv"
                     write_partition(partition, rows)
+
                     completed.add(task_id)
                     state["completed"] = sorted(completed)
                     state["last_successful_task"] = task_id
@@ -107,7 +123,7 @@ def main():
                     print(f"[OK] {task_id}: rows={len(rows)}; raw={response_path}")
                     last_error = None
                     break
-                except (requests.RequestException, ValueError, OSError, json.JSONDecodeError) as exc:
+                except (requests.RequestException, ValueError, OSError) as exc:
                     last_error = exc
                     if attempt < args.retries:
                         wait = min(60, args.pause * (2 ** (attempt - 1)))
