@@ -80,7 +80,7 @@ class TestCalendarPipeline(unittest.TestCase):
             digest = hashlib.sha256(payload).hexdigest()
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
                 zf.writestr("data/raw/sample.csv", payload)
-                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\\n")
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  data/raw/sample.csv\n")
             destination = root / "restore"
             ok, message = verify_and_restore(archive, destination)
             self.assertTrue(ok, message)
@@ -102,7 +102,7 @@ class TestCalendarPipeline(unittest.TestCase):
             digest = hashlib.sha256(payload).hexdigest()
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
                 zf.writestr("../escape.txt", payload)
-                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  ../escape.txt\\n")
+                zf.writestr("BACKUP_MANIFEST_SHA256.txt", f"{digest}  ../escape.txt\n")
             ok, message = verify_and_restore(archive, root / "restore")
             self.assertFalse(ok)
             self.assertIn("Unsafe archive path", message)
@@ -114,10 +114,10 @@ class TestCalendarPipeline(unittest.TestCase):
         import economic_calendar_run as runner
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch.object(runner, "STATE_PATH", root / "state.json"), \\
-                 patch.object(runner, "ERROR_PATH", root / "errors.csv"), \\
-                 patch.object(runner, "RAW_DIR", root / "raw"), \\
-                 patch.object(runner, "RESPONSE_DIR", root / "responses"), \\
+            with patch.object(runner, "STATE_PATH", root / "state.json"), \
+                 patch.object(runner, "ERROR_PATH", root / "errors.csv"), \
+                 patch.object(runner, "RAW_DIR", root / "raw"), \
+                 patch.object(runner, "RESPONSE_DIR", root / "responses"), \
                  patch.object(sys, "argv", ["economic_calendar_run.py", "--start", "2023-01-01",
                                             "--end", "2023-01-31", "--countries", "taiwan",
                                             "--pause", "0"]):
