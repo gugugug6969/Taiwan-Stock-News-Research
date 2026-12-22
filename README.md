@@ -5,7 +5,7 @@
 ## 研究設定
 - 標的：006208（價格資料另行匯入）
 - 訓練期間：2023-01-01 至 2025-12-31
-- 樣本外驗證：2026-01-01 至 2026-12-31
+- 樣本外驗證：2026-01-01 至 2026-12-22
 - 市場：美國、台灣
 
 ## 安裝
@@ -24,7 +24,7 @@ python main.py --mode sample --days 7
 
 ## B. 歷史新聞日期區間蒐集（可斷點續跑）
 ```bash
-python historical_news_run.py --start 2023-01-01 --end 2026-12-31 --window-days 7
+python historical_news_run.py --start 2023-01-01 --end 2026-12-22 --window-days 7
 ``
 - 每個搜尋日期區間完成後立即寫入 CSV 與 JSON 進度檔。
 - 中斷後再次執行會跳過已完成區間。
@@ -37,7 +37,7 @@ python historical_news_run.py --start 2023-01-01 --end 2026-12-31 --window-days 
 ## C. 歷史經濟日曆
 先設定環境變數 `TE_API_KEY`，再執行：
 ```bash
-python economic_calendar_run.py --start 2023-01-01 --end 2026-12-31
+python economic_calendar_run.py --start 2023-01-01 --end 2026-12-22
 ``
 預設查詢美國與台灣，輸出 `data/raw/calendar_history.csv`。Trading Economics API 需要有效 API 權限。歷史回傳中的 Forecast/Previous 不應自動視為當時市場可見的 PIT 數值；本程式預設標記為 `historical_response_pit_not_verified`。
 
