@@ -164,8 +164,21 @@ def fetch_us_fomc() -> tuple[list[dict], bytes]:
             if node.name in {"p", "div", "li", "td", "h5"}:
                 section_text.append(node.get_text(" ", strip=True))
         block = re.sub(r"\s+", " ", " ".join(section_text))
+        cross_month_spans = []
+        for cross in re.finditer(rf"\b({month_names})/({month_names})\s+(\d{{1,2}})\s*[-–]\s*(\d{{1,2}})", block):
+            cross_month_spans.append(cross.span())
+            month, last = cross.group(2), int(cross.group(4))
+            try:
+                day = datetime.strptime(f"{year} {month} {last}", "%Y %B %d").date().isoformat()
+            except ValueError:
+                continue
+            rows.append(_base_row("US", day, "FOMC monetary policy meeting / policy decision",
+                                  "monetary_policy", "Federal Reserve", FED_FOMC_URL,
+                                  "14:00", "America/New_York"))
         for m in re.finditer(rf"\b({month_names})\s+(\d{{1,2}})(?:\s*[-–]\s*(\d{{1,2}}))?", block):
-            month, first, last = m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))
+            if any(m.start() >= left and m.end() <= right for left, right in cross_month_spans):
+                continue
+            month, last = m.group(1), int(m.group(3) or m.group(2))
             try:
                 day = datetime.strptime(f"{year} {month} {last}", "%Y %B %d").date().isoformat()
             except ValueError:
