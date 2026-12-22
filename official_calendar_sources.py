@@ -302,7 +302,7 @@ def fetch_taiwan_dgbas_year(year: int) -> tuple[list[dict], bytes]:
                         parsed.append((month_numbers[match.group(2).lower()], int(match.group(1))))
                 else:
                     parsed.append((month_numbers[match.group(1).lower()], int(match.group(2))))
-            if len(parsed) >= 3:
+            if len(parsed) >= 2:
                 header_cells, header_months = cells, [x[0] for x in parsed]
                 header_years = [x[1] for x in parsed]
                 break
