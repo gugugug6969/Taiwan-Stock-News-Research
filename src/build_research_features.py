@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from research_db import connect
 
-VERSION = "market-features-v1"
+VERSION = "market-features-v2-adjusted-price"
 
 def mean(xs):
     return sum(xs) / len(xs) if xs else None
@@ -42,7 +42,15 @@ def rolling(values, end, window):
     return values[start:end+1] if start >= 0 else []
 
 def build(conn, symbol="006208"):
-    etf = conn.execute("SELECT trade_date,close,volume FROM etf_daily_prices WHERE symbol=? ORDER BY trade_date",(symbol,)).fetchall()
+    etf = conn.execute("SELECT trade_date,close,adjusted_close,volume FROM etf_daily_prices WHERE symbol=? ORDER BY trade_date",(symbol,)).fetchall()
+    # Never mix raw and adjusted prices in one indicator series.
+    missing_adjusted = [r["trade_date"] for r in etf if r["adjusted_close"] is None]
+    if missing_adjusted:
+        raise RuntimeError(
+            f"Adjusted close (還原收盤價) is missing on {len(missing_adjusted)} rows; "
+            "refusing to calculate technical indicators from a mixed/unadjusted series. "
+            "Import a complete 006208 adjusted-price history first."
+        )
     vix = {r["trade_date"]: float(r["close_value"]) for r in conn.execute(
         "SELECT trade_date,close_value FROM market_index_daily WHERE index_code='TAIWAN_VIX'")}
     taiex_rows = conn.execute("SELECT trade_date,close FROM taiex_daily ORDER BY trade_date").fetchall()
@@ -52,7 +60,7 @@ def build(conn, symbol="006208"):
     if not etf:
         raise RuntimeError("No 006208 rows in etf_daily_prices.")
     dates = [r["trade_date"] for r in etf]
-    closes = [float(r["close"]) for r in etf]
+    closes = [float(r["adjusted_close"]) for r in etf]
     volumes = [float(r["volume"]) for r in etf]
     rsi6, rsi14 = rsi_wilder(closes,6), rsi_wilder(closes,14)
     vix_dates = sorted(vix)
@@ -75,7 +83,7 @@ def build(conn, symbol="006208"):
                 vp = sum(x <= v for x in vw) / 252 * 100.0
             if vi >= 5:
                 vc5 = pct_change(vix_values[vi], vix_values[vi-5])
-        # 006208 Bollinger(20,2), population standard deviation.
+        # 006208 技術指標使用還原收盤價（Adjusted Close），避免除權息造成價格跳空。\n        # Bollinger(20,2), population standard deviation.
         w20 = rolling(closes, i, 20)
         bb_pctb = bb_bw = None
         if len(w20) == 20:
