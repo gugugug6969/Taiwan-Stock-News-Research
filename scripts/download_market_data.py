@@ -8,6 +8,7 @@ Every file is saved with source metadata; missing dates are not fabricated.
 """
 from __future__ import annotations
 import csv, json, os, re, time, hashlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import requests
@@ -145,13 +146,13 @@ def daily_dates(start,end):
         if d.weekday()<5: yield d
         d+=timedelta(days=1)
 
-def twse_taiex_and_margin():
-    taiex=[]; margin=[]
-    for dt in daily_dates(START,END):
+def twse_taiex_and_margin(trade_dates):
+    def fetch_one(dt):
+        close = None
+        margin_row = None
         try:
             j=twse_daily_table("afterTrading/MI_INDEX",dt,{"type":"ALLBUT0999"})
             close=parse_taiex(j.get("tables",[]))
-            if close is not None: taiex.append({"trade_date":dt.isoformat(),"close":close})
         except Exception as e:
             print("TAIEX skip",dt,e)
         try:
@@ -173,20 +174,30 @@ def twse_taiex_and_margin():
                             v=str(row[idx]).replace(",","").strip()
                             try:record[field]=float(v)
                             except:record[field]=None
-                    if "margin_balance" in record or "short_balance" in record: margin.append(record)
+                    if "margin_balance" in record or "short_balance" in record:
+                        margin_row=record
+                    break
         except Exception as e:
             print("Margin skip",dt,e)
-        if dt.day in (1,15): time.sleep(.15)
+        return dt,close,margin_row
+    taiex=[]; margin=[]
+    # Parallelize independent date requests; only actual 006208 trading dates are queried.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for dt,close,margin_row in pool.map(fetch_one,trade_dates):
+            if close is not None: taiex.append({"trade_date":dt.isoformat(),"close":close})
+            if margin_row is not None: margin.append(margin_row)
+    taiex.sort(key=lambda x:x["trade_date"])
+    margin.sort(key=lambda x:x["trade_date"])
     if not taiex: raise RuntimeError("No TAIEX rows parsed from TWSE MI_INDEX")
     save_csv("taiex_daily.csv",["trade_date","close"],taiex,"TWSE MI_INDEX daily market index")
     if not margin: raise RuntimeError("No 006208 margin/short rows parsed from TWSE MI_MARGN")
     save_csv("006208_margin_short.csv",["trade_date","margin_balance","margin_change","short_balance","short_change"],
              margin,"TWSE MI_MARGN historical margin/short balance")
-    
+
 def main():
     prices=twse_prices()
     yahoo_adjusted_close(prices)
-    twse_taiex_and_margin()
+    twse_taiex_and_margin([date.fromisoformat(r['trade_date']) for r in prices])
     # Keep the third-party VIX candidate but explicitly flag it as not yet official-verified.
     print("Market download finished. VIX remains candidate_unverified until audit is run.")
 if __name__=="__main__": main()
