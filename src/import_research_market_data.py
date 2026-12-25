@@ -72,6 +72,33 @@ def import_all(db, prices_path, taiex_path, margin_path, source_name):
                 (d,number(r,"margin_balance"),number(r,"margin_change"),number(r,"short_balance"),
                  number(r,"short_change"),source_name,digest,now)); n+=1
             counts["006208_margin_short"]=n
+
+        # Import the provider's dated dividend/split events into the auditable corporate-actions table.
+        actions_path = Path("data/market/006208_yahoo_corporate_actions.json")
+        if actions_path.exists():
+            digest = sha256(actions_path)
+            actions = __import__("json").loads(actions_path.read_text(encoding="utf-8"))
+            for item in actions:
+                raw = __import__("json").loads(item.get("raw_json") or "{}")
+                split_ratio = None
+                if item.get("action_type") == "分割":
+                    numerator = raw.get("numerator")
+                    denominator = raw.get("denominator")
+                    if numerator and denominator:
+                        split_ratio = float(numerator) / float(denominator)
+                cash_dividend = item.get("value") if item.get("action_type") == "除息" else None
+                conn.execute("""INSERT INTO etf_corporate_actions
+                (symbol,action_date,action_type,cash_dividend_per_share,split_ratio,notes,
+                 source_name,source_file_sha,collected_at_utc)
+                VALUES('006208',?,?,?,?,?,?,?,?)
+                ON CONFLICT(symbol,action_date,action_type) DO UPDATE SET
+                cash_dividend_per_share=excluded.cash_dividend_per_share,
+                split_ratio=excluded.split_ratio,notes=excluded.notes,
+                source_name=excluded.source_name,source_file_sha=excluded.source_file_sha,
+                collected_at_utc=excluded.collected_at_utc""",
+                (item["action_date"],item["action_type"],cash_dividend,split_ratio,
+                 item.get("raw_json"),"Yahoo Finance chart events",digest,now))
+            counts["corporate_actions"] = len(actions)
         conn.commit()
         return counts
     except Exception:
