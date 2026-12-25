@@ -1,7 +1,10 @@
 __pycache__/
 .venv/
 .env
-data/\n!data/records/\n!data/records/**/*.jsonl\n
+data/*
+!data/records/
+!data/records/*.jsonl
+!data/records/**/*.jsonl
 *.py[cod]
 
 # Local credentials (never commit)
