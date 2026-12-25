@@ -85,3 +85,84 @@ CREATE TABLE IF NOT EXISTS market_index_features (
  FOREIGN KEY(index_code,trade_date) REFERENCES market_index_daily(index_code,trade_date)
 );
 CREATE INDEX IF NOT EXISTS idx_market_features_date ON market_index_features(index_code,trade_date);
+
+
+-- Daily raw observations for the 006208 research target and TAIEX market context.
+-- Keep source values separate from derived features.
+CREATE TABLE IF NOT EXISTS etf_daily_prices (
+  symbol TEXT NOT NULL,
+  trade_date TEXT NOT NULL,
+  open REAL, high REAL, low REAL, close REAL NOT NULL,
+  volume REAL NOT NULL,
+  adjusted_close REAL,
+  source_name TEXT NOT NULL,
+  source_url TEXT,
+  source_file_sha TEXT,
+  available_at_taipei TEXT,
+  collected_at_utc TEXT NOT NULL,
+  PRIMARY KEY(symbol, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_etf_prices_date ON etf_daily_prices(symbol, trade_date);
+
+CREATE TABLE IF NOT EXISTS taiex_daily (
+  trade_date TEXT PRIMARY KEY,
+  close REAL NOT NULL,
+  source_name TEXT NOT NULL,
+  source_url TEXT,
+  source_file_sha TEXT,
+  available_at_taipei TEXT,
+  collected_at_utc TEXT NOT NULL
+);
+
+-- Daily margin/short-sale balances for the ETF.
+CREATE TABLE IF NOT EXISTS etf_margin_short_daily (
+  symbol TEXT NOT NULL,
+  trade_date TEXT NOT NULL,
+  margin_balance REAL,
+  margin_change REAL,
+  short_balance REAL,
+  short_change REAL,
+  source_name TEXT NOT NULL,
+  source_url TEXT,
+  source_file_sha TEXT,
+  available_at_taipei TEXT,
+  collected_at_utc TEXT NOT NULL,
+  PRIMARY KEY(symbol, trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_etf_margin_short_date ON etf_margin_short_daily(symbol, trade_date);
+
+-- One row per trade date; selected feature set for the five research groups.
+CREATE TABLE IF NOT EXISTS research_features_daily (
+  trade_date TEXT PRIMARY KEY,
+  vix_close REAL,
+  vix_percentile_252 REAL,
+  vix_change_5d_pct REAL,
+  etf_rsi_6 REAL,
+  etf_rsi_14 REAL,
+  etf_bb_percent_b REAL,
+  etf_bb_bandwidth REAL,
+  margin_balance_change_pct REAL,
+  short_balance_change_pct REAL,
+  margin_short_net_change REAL,
+  taiex_return_5d_pct REAL,
+  taiex_return_20d_pct REAL,
+  taiex_volatility_20d REAL,
+  etf_volume_ratio_5d REAL,
+  etf_volume_ratio_20d REAL,
+  etf_volume_change_5d_pct REAL,
+  feature_version TEXT NOT NULL,
+  calculated_at_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_research_features_date ON research_features_daily(trade_date);
+
+-- Forward returns are outcomes, not input features. Keep them in a separate table.
+CREATE TABLE IF NOT EXISTS etf_forward_targets (
+  symbol TEXT NOT NULL,
+  trade_date TEXT NOT NULL,
+  horizon_days INTEGER NOT NULL CHECK(horizon_days IN (5,10,20,40)),
+  future_return_pct REAL,
+  direction INTEGER CHECK(direction IN (-1,0,1)),
+  target_available_date TEXT,
+  PRIMARY KEY(symbol, trade_date, horizon_days)
+);
+CREATE INDEX IF NOT EXISTS idx_forward_targets_horizon ON etf_forward_targets(symbol,horizon_days,trade_date);
