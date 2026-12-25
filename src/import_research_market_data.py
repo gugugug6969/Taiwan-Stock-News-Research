@@ -32,7 +32,7 @@ def validate_date(value):
     return value
 
 def import_all(db, prices_path, taiex_path, margin_path, source_name):
-    conn=connect(db)
+    conn=connect(db) if db else connect()
     now=datetime.now(timezone.utc).isoformat()
     counts={}
     try:
