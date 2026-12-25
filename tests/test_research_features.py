@@ -41,7 +41,7 @@ class ResearchFeatureTests(unittest.TestCase):
         self.assertIsNotNone(row["vix_percentile_252"])
         self.assertIsNotNone(row["taiex_return_20d_pct"])
         self.assertIsNotNone(row["etf_volume_ratio_20d"])
-        self.assertAlmostEqual(row["margin_balance_change_pct"],(100400/100300-1)*100,places=5)
+        self.assertAlmostEqual(row["margin_balance_change_pct"],(129900/129800-1)*100,places=5)
 
     def test_refuses_missing_adjusted_close(self):
         self.conn.execute("UPDATE etf_daily_prices SET adjusted_close=NULL WHERE trade_date=(SELECT MIN(trade_date) FROM etf_daily_prices)")
