@@ -11,7 +11,7 @@ permissions:
   contents: write
 concurrency:
   group: market-data-rebuild
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   download-build:
     runs-on: ubuntu-latest
