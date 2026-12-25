@@ -149,6 +149,8 @@ CREATE TABLE IF NOT EXISTS etf_corporate_actions (
   cash_dividend_per_share REAL,
   stock_dividend_ratio REAL,
   capital_reduction_ratio REAL,
+  split_ratio REAL,
+  notes TEXT,
   source_name TEXT NOT NULL,
   source_url TEXT,
   source_file_sha TEXT,
