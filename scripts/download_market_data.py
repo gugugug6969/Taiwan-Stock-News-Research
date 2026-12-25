@@ -165,7 +165,7 @@ def parse_twse_margin(j, dt):
         for t in tabs:
             fs=[str(x or "").strip() for x in (t.get("fields") or [])]
             ii=next((i for i,x in enumerate(fs) if x in ("代號","股票代號","證券代號")),None)
-            if ii is not None and sum(1 for row in (t.get("data") or []) if len(row)>ii and re.fullmatch(r"\\d{4,6}",str(row[ii]).strip()))>50:
+            if ii is not None and sum(1 for row in (t.get("data") or []) if len(row)>ii and re.fullmatch(r"\d{4,6}",str(row[ii]).strip()))>50:
                 tab=t; break
     if tab is None: return None
     fields=[str(x or "").strip() for x in (tab.get("fields") or [])]
@@ -202,7 +202,7 @@ def parse_twse_margin(j, dt):
     for row in (tab.get("data") or []):
         if not isinstance(row,(list,tuple)) or len(row)<=id_idx: continue
         code=str(row[id_idx]).strip()
-        if not re.fullmatch(r"\\d{4,6}",code): continue
+        if not re.fullmatch(r"\d{4,6}",code): continue
         vals={}
         for key in ("m","s"):
             vals[key]={name:parse_num(row[idx]) if idx<len(row) else None for name,idx in cols[key].items()}
@@ -215,7 +215,7 @@ def parse_twse_margin(j, dt):
                 checks[key][1]+=1
                 expected_balance=(v["前日餘額"]+v["買進"]-v["賣出"]-v["現金償還"]) if key=="m" else (v["前日餘額"]+v["賣出"]-v["買進"]-v["現券償還"])
                 checks[key][0]+=int(v["今日餘額"] in (expected_balance,expected_balance-off))
-        result.append({"trade_date":dt.isoformat(),"margin_balance":m["今日餘額"],
+        result.append({"symbol":code,"trade_date":dt.isoformat(),"margin_balance":m["今日餘額"],
                        "margin_change":(m["今日餘額"]-m["前日餘額"]) if m["前日餘額"] is not None else None,
                        "short_balance":s["今日餘額"],
                        "short_change":(s["今日餘額"]-s["前日餘額"]) if s["前日餘額"] is not None else None})
@@ -252,7 +252,7 @@ def twse_taiex_and_margin(trade_dates):
             j=get_json(url,{"response":"json","date":dt.strftime("%Y%m%d"),"selectType":"ALL"})
             rows=parse_twse_margin(j,dt)
             if rows:
-                target=next((x for x in rows if x["trade_date"]==dt.isoformat()),None)
+                target=next((x for x in rows if x["trade_date"]==dt.isoformat() and x.get("symbol")=="006208"),None)
                 if target: margin.append(target)
         except Exception as e:
             print("TWSE margin skip",dt,e)
