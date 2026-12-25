@@ -5,6 +5,8 @@ data/*
 !data/records/
 !data/records/*.jsonl
 !data/records/**/*.jsonl
+!data/market/
+!data/market/**
 *.py[cod]
 
 # Local credentials (never commit)
