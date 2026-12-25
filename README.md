@@ -25,7 +25,7 @@
 
 ## GitHub Actions 雲端下載
 
-Workflow：`.github/workflows/download-market-data.yml`
+下載 workflow：`.github/workflows/download-market-data.yml`；資料庫持久化 workflow：`.github/workflows/persist-market-db.yml`
 
 在 GitHub → Actions → **Download and build 006208 market data** → Run workflow，可在雲端重新下載並建置。Workflow 也會在下載程式或 workflow 修改後自動執行。
 
@@ -35,7 +35,7 @@ Workflow：`.github/workflows/download-market-data.yml`
 - `data/market/006208_margin_short.csv`
 - `data/market/research_features_daily_zh_en.csv`
 
-資料庫為 `data/research.sqlite3`（本機／Actions 執行時建立，不提交 SQLite 二進位檔）。資料表結構在 `database/schema.sql`。
+資料庫為 `data/research.sqlite3`。市場資料下載完成後，第二個 GitHub Actions workflow 會重新建置、測試並將 SQLite 資料庫提交回分支；資料表結構在 `database/schema.sql`。
 
 ## 手動執行
 
