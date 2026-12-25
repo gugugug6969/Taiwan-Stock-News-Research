@@ -79,9 +79,28 @@ def yahoo_adjusted_close(price_rows):
     adj=result["indicators"].get("adjclose",[{}])[0].get("adjclose",[])
     amap={datetime.fromtimestamp(t,timezone.utc).date().isoformat():adj[i]
           for i,t in enumerate(ts) if i<len(adj) and adj[i] is not None}
-    for row in price_rows: row["adjusted_close"]=amap.get(row["trade_date"])
+    raw=q.get("close",[])
+    factors={}
+    for i,t in enumerate(ts):
+        day=datetime.fromtimestamp(t,timezone.utc).date().isoformat()
+        if i<len(adj) and i<len(raw) and adj[i] not in (None,0) and raw[i] not in (None,0):
+            factors[day]=float(adj[i])/float(raw[i])
+    for row in price_rows:
+        day=row["trade_date"]
+        if day in amap:
+            row["adjusted_close"]=amap[day]
+            continue
+        prev=[(d,v) for d,v in factors.items() if d<day]
+        nxt=[(d,v) for d,v in factors.items() if d>day]
+        if not prev or not nxt:
+            raise RuntimeError(f"No two-sided adjustment factor for missing Yahoo date {day}")
+        pf=max(prev,key=lambda x:x[0])[1]
+        nf=min(nxt,key=lambda x:x[0])[1]
+        if abs(pf-nf)>1e-8:
+            raise RuntimeError(f"Adjustment factor changes around missing date {day}; manual corporate-action review required")
+        row["adjusted_close"]=float(row["close"])*pf
     missing=[r["trade_date"] for r in price_rows if r["adjusted_close"] is None]
-    if missing: raise RuntimeError(f"Yahoo adjusted close missing {len(missing)} dates; refusing mixed price series: {missing[:8]}")
+    if missing: raise RuntimeError(f"Adjusted close still missing {len(missing)} dates: {missing[:8]}")
     save_csv("006208_prices_raw.csv",["trade_date","open","high","low","close","volume","adjusted_close"],price_rows,
              "TWSE STOCK_DAY raw OHLCV + Yahoo Finance chart adjclose for corporate-action adjusted price")
     events=result.get("events",{})
