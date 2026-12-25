@@ -27,13 +27,14 @@ jobs:
       - name: Download historical market data
         run: python scripts/download_market_data.py
       - name: Install database dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt pytest
       - name: Import raw market data and build features
         run: |
           python src/import_market_data.py --csv data/market/taiwan_vix_daily.csv
           python src/import_research_market_data.py --prices data/market/006208_prices_raw.csv --taiex data/market/taiex_daily.csv --margin-short data/market/006208_margin_short.csv
           python src/build_vix_features.py
           python src/build_research_features.py
+          python scripts/export_market_features.py
       - name: Run tests
         run: python -m pytest -q
       - name: Commit downloaded CSVs and feature outputs
