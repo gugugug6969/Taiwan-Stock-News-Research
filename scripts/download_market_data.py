@@ -145,7 +145,7 @@ def twse_taiex_and_margin():
         except Exception as e:
             print("TAIEX skip",dt,e)
         try:
-            j=twse_daily_table("marginTrading/MI_MARGN",dt,{"selectType":"ALL"})
+            j=twse_daily_table("exchangeReport/MI_MARGN",dt,{"selectType":"ALL"})
             for table in j.get("tables",[]):
                 fields=table.get("fields",[])
                 code_i=next((i for i,x in enumerate(fields) if "證券代號" in str(x)),None)
