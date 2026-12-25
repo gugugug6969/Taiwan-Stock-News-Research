@@ -7,6 +7,7 @@ on:
       - "scripts/download_market_data.py"
       - "scripts/export_market_features.py"
       - "requirements.txt"
+      - ".gitignore"
       - "database/schema.sql"
       - "src/build_vix_features.py"
       - "src/build_research_features.py"
