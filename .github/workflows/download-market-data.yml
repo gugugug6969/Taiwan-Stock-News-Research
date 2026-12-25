@@ -6,6 +6,12 @@ on:
       - ".github/workflows/download-market-data.yml"
       - "scripts/download_market_data.py"
       - "scripts/export_market_features.py"
+      - "requirements.txt"
+      - "database/schema.sql"
+      - "src/build_vix_features.py"
+      - "src/build_research_features.py"
+      - "src/import_market_data.py"
+      - "src/import_research_market_data.py"
   workflow_dispatch:
 permissions:
   contents: write
