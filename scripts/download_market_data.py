@@ -146,53 +146,122 @@ def daily_dates(start,end):
         if d.weekday()<5: yield d
         d+=timedelta(days=1)
 
+def parse_num(value):
+    s=str(value if value is not None else "").replace(",","").strip()
+    if not s or s in ("--","-"): return None
+    try: return float(s)
+    except ValueError: return None
+
+def parse_twse_margin(j, dt):
+    if not isinstance(j,dict) or j.get("stat")!="OK":
+        return None
+    expected=dt.strftime("%Y%m%d")
+    response_date=str(j.get("date") or "").strip()
+    if response_date and response_date!=expected:
+        return None
+    tabs=[t for t in (j.get("tables") or []) if isinstance(t,dict)]
+    tab=next((t for t in tabs if "融資融券彙總" in str(t.get("title") or "")),None)
+    if tab is None:
+        for t in tabs:
+            fs=[str(x or "").strip() for x in (t.get("fields") or [])]
+            ii=next((i for i,x in enumerate(fs) if x in ("代號","股票代號","證券代號")),None)
+            if ii is not None and sum(1 for row in (t.get("data") or []) if len(row)>ii and re.fullmatch(r"\\d{4,6}",str(row[ii]).strip()))>50:
+                tab=t; break
+    if tab is None: return None
+    fields=[str(x or "").strip() for x in (tab.get("fields") or [])]
+    id_idx=next((i for i,x in enumerate(fields) if x in ("代號","股票代號","證券代號")),None)
+    if id_idx is None: return None
+    segments={}
+    pos=0
+    for group in (tab.get("groups") or []):
+        try:
+            title=str(group.get("title") or "")
+            span=int(group.get("span"))
+            left=int(group["start"]) if group.get("start") is not None else pos
+            pos=left+span
+            if "融資" in title and "m" not in segments: segments["m"]=(left,left+span)
+            elif "融券" in title and "s" not in segments: segments["s"]=(left,left+span)
+        except Exception:
+            segments={}; break
+    if "m" not in segments or "s" not in segments:
+        buys=[i for i,x in enumerate(fields) if x=="買進"]
+        if len(buys)<2: return None
+        segments={"m":(buys[0],buys[1]),"s":(buys[1],len(fields))}
+    def col(name,lo,hi):
+        hits=[i for i in range(max(0,lo),min(len(fields),hi)) if fields[i]==name]
+        return hits[0] if len(hits)==1 else None
+    cols={}
+    for key,repay in (("m","現金償還"),("s","現券償還")):
+        lo,hi=segments[key]
+        cols[key]={name:col(name,lo,hi) for name in ("買進","賣出",repay,"前日餘額","今日餘額")}
+        if any(v is None for v in cols[key].values()): return None
+    off_idx=next((i for i,x in enumerate(fields) if x=="資券互抵"),None)
+    result=[]
+    checks={"m":[0,0],"s":[0,0]}
+    total_m=total_s=0.0
+    for row in (tab.get("data") or []):
+        if not isinstance(row,(list,tuple)) or len(row)<=id_idx: continue
+        code=str(row[id_idx]).strip()
+        if not re.fullmatch(r"\\d{4,6}",code): continue
+        vals={}
+        for key in ("m","s"):
+            vals[key]={name:parse_num(row[idx]) if idx<len(row) else None for name,idx in cols[key].items()}
+        m,s=vals["m"],vals["s"]
+        if m["今日餘額"] is None or s["今日餘額"] is None: continue
+        off=parse_num(row[off_idx]) if off_idx is not None and off_idx<len(row) else 0
+        off=off or 0
+        for key,v in (("m",m),("s",s)):
+            if all(x is not None for x in v.values()) and (v["前日餘額"] or v["今日餘額"]):
+                checks[key][1]+=1
+                expected_balance=(v["前日餘額"]+v["買進"]-v["賣出"]-v["現金償還"]) if key=="m" else (v["前日餘額"]+v["賣出"]-v["買進"]-v["現券償還"])
+                checks[key][0]+=int(v["今日餘額"] in (expected_balance,expected_balance-off))
+        result.append({"trade_date":dt.isoformat(),"margin_balance":m["今日餘額"],
+                       "margin_change":(m["今日餘額"]-m["前日餘額"]) if m["前日餘額"] is not None else None,
+                       "short_balance":s["今日餘額"],
+                       "short_change":(s["今日餘額"]-s["前日餘額"]) if s["前日餘額"] is not None else None})
+        total_m+=m["今日餘額"]; total_s+=s["今日餘額"]
+    if len(result)<300 or total_m<=total_s: return None
+    for key in ("m","s"):
+        good,n=checks[key]
+        if n<50 or good/n<0.7: return None
+    for row in result:
+        if row["trade_date"]=="": return None
+    return result
+
 def twse_taiex_and_margin(trade_dates):
-    def fetch_one(dt):
-        close = None
-        margin_row = None
-        try:
-            j=twse_daily_table("afterTrading/MI_INDEX",dt,{"type":"ALLBUT0999"})
-            close=parse_taiex(j.get("tables",[]))
-        except Exception as e:
-            print("TAIEX skip",dt,e)
-        try:
-            j=twse_daily_table("exchangeReport/MI_MARGN",dt,{"selectType":"ALL"})
-            for table in j.get("tables",[]):
-                fields=table.get("fields",[])
-                code_i=next((i for i,x in enumerate(fields) if "證券代號" in str(x)),None)
-                if code_i is None: continue
-                for row in table.get("data",[]):
-                    if len(row)<=code_i or str(row[code_i]).strip()!="006208": continue
-                    record={"trade_date":dt.isoformat()}
-                    for field,keys in {
-                      "margin_balance":["融資今日餘額","融資餘額","融資餘額(張)"],
-                      "margin_change":["融資買賣超","融資增減","融資今日增減"],
-                      "short_balance":["融券今日餘額","融券餘額","融券餘額(張)"],
-                      "short_change":["融券買賣超","融券增減","融券今日增減"]}.items():
-                        idx=next((i for i,x in enumerate(fields) if any(k in str(x) for k in keys)),None)
-                        if idx is not None and idx<len(row):
-                            v=str(row[idx]).replace(",","").strip()
-                            try:record[field]=float(v)
-                            except:record[field]=None
-                    if "margin_balance" in record or "short_balance" in record:
-                        margin_row=record
-                    break
-        except Exception as e:
-            print("Margin skip",dt,e)
-        return dt,close,margin_row
-    taiex=[]; margin=[]
-    # Parallelize independent date requests; only actual 006208 trading dates are queried.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for dt,close,margin_row in pool.map(fetch_one,trade_dates):
-            if close is not None: taiex.append({"trade_date":dt.isoformat(),"close":close})
-            if margin_row is not None: margin.append(margin_row)
+    # TAIEX daily close from Yahoo Finance chart (one range request).
+    p1=int(datetime.combine(START,datetime.min.time(),tzinfo=timezone.utc).timestamp())
+    p2=int(datetime.combine(END+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc).timestamp())
+    idx=get_json("https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII",
+                 {"period1":p1,"period2":p2,"interval":"1d"})
+    result=idx["chart"]["result"][0]
+    taiex=[]
+    for ts,close in zip(result.get("timestamp",[]),result["indicators"]["quote"][0].get("close",[])):
+        if close is not None:
+            taiex.append({"trade_date":datetime.fromtimestamp(ts,timezone.utc).date().isoformat(),"close":float(close)})
+    taiex=[r for r in taiex if START.isoformat()<=r["trade_date"]<=END.isoformat()]
     taiex.sort(key=lambda x:x["trade_date"])
-    margin.sort(key=lambda x:x["trade_date"])
-    if not taiex: raise RuntimeError("No TAIEX rows parsed from TWSE MI_INDEX")
-    save_csv("taiex_daily.csv",["trade_date","close"],taiex,"TWSE MI_INDEX daily market index")
-    if not margin: raise RuntimeError("No 006208 margin/short rows parsed from TWSE MI_MARGN")
+    if not taiex: raise RuntimeError("Yahoo Finance returned no TAIEX daily close rows")
+    save_csv("taiex_daily.csv",["trade_date","close"],taiex,"Yahoo Finance ^TWII daily close")
+
+    # TWSE date-specific MI_MARGN. The endpoint is rate-limited; request sequentially.
+    margin=[]
+    for i,dt in enumerate(trade_dates,1):
+        url="https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN"
+        try:
+            j=get_json(url,{"response":"json","date":dt.strftime("%Y%m%d"),"selectType":"ALL"})
+            rows=parse_twse_margin(j,dt)
+            if rows:
+                target=next((x for x in rows if x["trade_date"]==dt.isoformat()),None)
+                if target: margin.append(target)
+        except Exception as e:
+            print("TWSE margin skip",dt,e)
+        if i<len(trade_dates): time.sleep(3.0)
+        if i%50==0: print(f"TWSE margin history progress: {i}/{len(trade_dates)} trading dates; accepted {len(margin)}")
+    if len(margin)<int(len(trade_dates)*0.90):
+        raise RuntimeError(f"TWSE MI_MARGN coverage too low: {len(margin)}/{len(trade_dates)} trading dates; refusing incomplete margin history")
     save_csv("006208_margin_short.csv",["trade_date","margin_balance","margin_change","short_balance","short_change"],
-             margin,"TWSE MI_MARGN historical margin/short balance")
+             margin,"TWSE dated MI_MARGN; field and accounting identity validation passed")
 
 def main():
     prices=twse_prices()
