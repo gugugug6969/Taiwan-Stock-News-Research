@@ -1,0 +1,63 @@
+{
+  "version": "1.0.0",
+  "policy": "Fixed-source RSS discovery only. RSS is incremental and is not a historical archive. Every item remains pending until time-window and A/B relevance review.",
+  "sources": [
+    {
+      "source_id": "CNA_FINANCE",
+      "source_name": "中央社產經證券",
+      "market_track": "A",
+      "source_type": "rss",
+      "url": "https://feeds.feedburner.com/rsscna/finance",
+      "publisher_timezone": "Asia/Taipei"
+    },
+    {
+      "source_id": "MONEYDJ_NEWS",
+      "source_name": "MoneyDJ 財經新聞",
+      "market_track": "A",
+      "source_type": "rss",
+      "url": "https://www.moneydj.com/kmdj/rsscenter.aspx?svc=NW&fno=1&arg=X0000000",
+      "publisher_timezone": "Asia/Taipei"
+    },
+    {
+      "source_id": "YAHOO_TW_MARKET",
+      "source_name": "Yahoo 股市台股動態",
+      "market_track": "A",
+      "source_type": "rss",
+      "url": "https://tw.stock.yahoo.com/rss?category=tw-market",
+      "publisher_timezone": "Asia/Taipei"
+    },
+    {
+      "source_id": "FED_MONETARY",
+      "source_name": "Federal Reserve Monetary Policy",
+      "market_track": "B",
+      "source_type": "rss",
+      "url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+      "publisher_timezone": "America/New_York"
+    },
+    {
+      "source_id": "BLS_CPI",
+      "source_name": "US BLS CPI Releases",
+      "market_track": "B",
+      "source_type": "rss",
+      "url": "https://www.bls.gov/feed/cpi.rss",
+      "publisher_timezone": "America/New_York"
+    },
+    {
+      "source_id": "BLS_EMPLOYMENT",
+      "source_name": "US BLS Employment Situation",
+      "market_track": "B",
+      "source_type": "rss",
+      "url": "https://www.bls.gov/feed/empsit.rss",
+      "publisher_timezone": "America/New_York"
+    },
+    {
+      "source_id": "BEA_RELEASES",
+      "source_name": "US BEA News Releases",
+      "market_track": "B",
+      "source_type": "rss",
+      "url": "https://apps.bea.gov/rss/rss.xml",
+      "publisher_timezone": "America/New_York"
+    }
+  ],
+  "note": "來源可用性、RSS保留深度及時間欄位需由每次執行實測；來源僅提供候選新聞，不代表符合研究範圍。"
+}
