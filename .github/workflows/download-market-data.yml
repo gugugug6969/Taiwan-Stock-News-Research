@@ -4,6 +4,8 @@ on:
     branches: [research-v1-rebuild]
     paths:
       - ".github/workflows/download-market-data.yml"
+      - "scripts/download_market_data.py"
+      - "scripts/export_market_features.py"
   workflow_dispatch:
 permissions:
   contents: write
