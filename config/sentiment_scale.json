@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "labels": {"多": 1.0, "中偏多": 0.5, "中": 0.0, "中偏空": -0.5, "空": -1.0},
+  "no_eligible_news": null,
+  "rules": [
+    "0.0 means eligible news was reviewed and judged neutral.",
+    "null/NaN means no eligible news exists for that track and trading-day window.",
+    "Never convert missing news to neutral.",
+    "Keep A and B tracks separate."
+  ]
+}
