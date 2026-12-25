@@ -166,3 +166,28 @@ CREATE TABLE IF NOT EXISTS etf_forward_targets (
   PRIMARY KEY(symbol, trade_date, horizon_days)
 );
 CREATE INDEX IF NOT EXISTS idx_forward_targets_horizon ON etf_forward_targets(symbol,horizon_days,trade_date);
+
+
+-- Chinese-readable view for the selected five feature groups.
+CREATE VIEW IF NOT EXISTS research_features_daily_zh AS
+SELECT
+ trade_date AS "交易日期 Trade Date",
+ vix_close AS "台灣VIX收盤值 TAIWAN VIX Close",
+ vix_percentile_252 AS "VIX歷史百分位252日 VIX Percentile 252D",
+ vix_change_5d_pct AS "VIX五日變化率 VIX Change 5D %",
+ etf_rsi_6 AS "006208相對強弱指標6日 RSI 6",
+ etf_rsi_14 AS "006208相對強弱指標14日 RSI 14",
+ etf_bb_percent_b AS "006208布林通道位置 Bollinger %B",
+ etf_bb_bandwidth AS "006208布林通道寬度 Bollinger Bandwidth",
+ margin_balance_change_pct AS "融資餘額變化率 Margin Balance Change %",
+ short_balance_change_pct AS "融券餘額變化率 Short Balance Change %",
+ margin_short_net_change AS "融資增減減融券增減 Margin Change - Short Change",
+ taiex_return_5d_pct AS "加權指數五日報酬率 TAIEX Return 5D %",
+ taiex_return_20d_pct AS "加權指數二十日報酬率 TAIEX Return 20D %",
+ taiex_volatility_20d AS "加權指數二十日波動率 TAIEX Volatility 20D",
+ etf_volume_ratio_5d AS "006208五日二十日均量比 Volume Ratio 5D/20D",
+ etf_volume_ratio_20d AS "006208二十日六十日均量比 Volume Ratio 20D/60D",
+ etf_volume_change_5d_pct AS "006208成交量五日變化率 Volume Change 5D %",
+ feature_version AS "特徵版本 Feature Version",
+ calculated_at_utc AS "計算時間 UTC"
+FROM research_features_daily;
