@@ -1,0 +1,45 @@
+name: Persist 006208 research database
+on:
+  push:
+    branches: [research-v1-rebuild]
+    paths:
+      - "data/market/006208_prices_raw.csv"
+      - "data/market/taiex_daily.csv"
+      - "data/market/006208_margin_short.csv"
+      - "data/market/taiwan_vix_daily.csv"
+permissions:
+  contents: write
+concurrency:
+  group: persist-006208-database
+  cancel-in-progress: false
+jobs:
+  rebuild-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research-v1-rebuild
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest
+      - name: Rebuild SQLite database from committed raw data
+        run: |
+          python src/import_market_data.py --csv data/market/taiwan_vix_daily.csv
+          python src/import_research_market_data.py --prices data/market/006208_prices_raw.csv --taiex data/market/taiex_daily.csv --margin-short data/market/006208_margin_short.csv
+          python src/build_vix_features.py
+          python src/build_research_features.py
+          python scripts/export_market_features.py
+      - name: Verify feature calculations
+        run: python -m pytest -q
+      - name: Persist database and bilingual feature export
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/market/research_features_daily_zh_en.csv
+          git add -f data/research.sqlite3
+          git diff --cached --quiet || git commit -m "Persist rebuilt 006208 research database"
+          git push origin research-v1-rebuild
