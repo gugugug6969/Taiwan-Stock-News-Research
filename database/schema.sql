@@ -191,3 +191,24 @@ SELECT
  feature_version AS "特徵版本 Feature Version",
  calculated_at_utc AS "計算時間 UTC"
 FROM research_features_daily;
+
+-- Corporate actions are retained as a separate auditable raw layer.
+-- Adjusted prices are imported from a documented provider; this table does not
+-- silently reconstruct adjusted prices from incomplete event data.
+CREATE TABLE IF NOT EXISTS etf_corporate_actions (
+  symbol TEXT NOT NULL,
+  action_date TEXT NOT NULL,
+  action_type TEXT NOT NULL CHECK(action_type IN ('除息','除權','除權息','分割','反分割','減資','其他')),
+  previous_close REAL,
+  reference_price REAL,
+  cash_dividend_per_share REAL,
+  stock_dividend_ratio REAL,
+  capital_reduction_ratio REAL,
+  source_name TEXT NOT NULL,
+  source_url TEXT,
+  source_file_sha TEXT,
+  collected_at_utc TEXT NOT NULL,
+  PRIMARY KEY(symbol,action_date,action_type)
+);
+CREATE INDEX IF NOT EXISTS idx_etf_corporate_actions_date
+  ON etf_corporate_actions(symbol,action_date);
