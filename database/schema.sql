@@ -55,3 +55,18 @@ CREATE TABLE IF NOT EXISTS source_coverage (
  records_found INTEGER NOT NULL DEFAULT 0, error_detail TEXT, response_sha256 TEXT
 );
 -- No-news is summary_status=no_eligible_news with NULL scores, never neutral 0.
+
+-- Market index observations are stored separately from news and sentiment.
+CREATE TABLE IF NOT EXISTS market_index_daily (
+ index_code TEXT NOT NULL,
+ trade_date TEXT NOT NULL,
+ close_value REAL NOT NULL,
+ source_name TEXT NOT NULL,
+ source_url TEXT NOT NULL,
+ source_file_sha TEXT,
+ verification_status TEXT NOT NULL DEFAULT 'candidate_unverified'
+   CHECK(verification_status IN ('candidate_unverified','verified_official')),
+ collected_at_utc TEXT NOT NULL,
+ PRIMARY KEY(index_code,trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_market_index_date ON market_index_daily(index_code,trade_date);
