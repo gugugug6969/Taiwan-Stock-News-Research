@@ -70,3 +70,18 @@ CREATE TABLE IF NOT EXISTS market_index_daily (
  PRIMARY KEY(index_code,trade_date)
 );
 CREATE INDEX IF NOT EXISTS idx_market_index_date ON market_index_daily(index_code,trade_date);
+
+CREATE TABLE IF NOT EXISTS market_index_features (
+ index_code TEXT NOT NULL,
+ trade_date TEXT NOT NULL,
+ rsi_6 REAL, rsi_14 REAL,
+ sma_5 REAL, sma_20 REAL, sma_60 REAL,
+ bb20_middle REAL, bb20_upper REAL, bb20_lower REAL,
+ bb20_percent_b REAL, bb20_bandwidth REAL,
+ change_1d REAL, change_5d REAL, change_20d REAL,
+ zscore_20 REAL, zscore_60 REAL,
+ percentile_252 REAL,
+ PRIMARY KEY(index_code,trade_date),
+ FOREIGN KEY(index_code,trade_date) REFERENCES market_index_daily(index_code,trade_date)
+);
+CREATE INDEX IF NOT EXISTS idx_market_features_date ON market_index_features(index_code,trade_date);
