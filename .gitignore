@@ -6,3 +6,11 @@ data/
 
 # Local credentials (never commit)
 .secrets/
+
+# Generated exports and local database files
+*.sqlite
+*.sqlite3
+*.db
+raw/
+exports/
+.DS_Store
