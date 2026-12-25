@@ -1,79 +1,50 @@
-# Taiwan Stock News Research
+# 006208 市場特徵研究資料庫
 
-論文專用資料蒐集專案：蒐集美國總經／利率新聞、台灣整體市場新聞，以及經濟日曆資料，供後續人工檢查、情緒標註與模型分析。
+本專案目前只保留 006208 市場資料研究流程，不再執行舊版新聞爬蟲、RSS 蒐集或財經日曆蒐集。
 
-## 研究設定
-- 標的：006208（價格資料另行匯入）
-- 訓練期間：2023-01-01 至 2025-12-31
-- 樣本外驗證：2026-01-01 至 2026-12-31
-- 市場：美國、台灣
+## 五組市場特徵
 
-## 一鍵建立環境與驗證
-在 Codespaces 拉取分支後執行：
+| 群組 | 資料來源 | 特徵 |
+|---|---|---|
+| 市場恐慌 Market Fear | 台灣 VIX | 原始值、252日歷史百分位、5日變化率 |
+| 技術面 Technical | 006208 | RSI(6)、RSI(14)、布林 %B、布林 Bandwidth |
+| 籌碼面 Positioning | 006208 | 融資餘額變化率、融券餘額變化率、融資增減減融券增減 |
+| 大盤環境 Market Regime | 加權指數 TAIEX | 5日報酬率、20日報酬率、20日波動率 |
+| 成交量 Trading Activity | 006208 | 5/20日均量比、20/60日均量比、5日成交量變化率 |
+
+欄位中文／英文對照見 [市場特徵字典](docs/MARKET_FEATURES_DICTIONARY_ZH.md)。
+
+## 資料來源及除權息
+
+- 006208 原始 OHLCV：TWSE 個股日成交資訊。
+- 006208 還原收盤價 Adjusted Close：Yahoo Finance chart data；只用於價格技術指標，與原始收盤價分欄保存。
+- 加權指數：TWSE 每日收盤行情。
+- 006208 融資融券：TWSE MI_MARGN。
+- 台灣 VIX：既有 CSV 為第三方歷史整理，狀態仍為 candidate_unverified，完成官方逐日核對前不得標示為官方驗證資料。
+- 除權息／分割事件另存，價格技術指標不混用還原價與未還原價；缺少還原價時程式會停止。
+
+## GitHub Actions 雲端下載
+
+Workflow：`.github/workflows/download-market-data.yml`
+
+在 GitHub → Actions → **Download and build 006208 market data** → Run workflow，可在雲端重新下載並建置。Workflow 也會在下載程式或 workflow 修改後自動執行。
+
+成功後會提交：
+- `data/market/006208_prices_raw.csv`
+- `data/market/taiex_daily.csv`
+- `data/market/006208_margin_short.csv`
+- `data/market/research_features_daily_zh_en.csv`
+
+資料庫為 `data/research.sqlite3`（本機／Actions 執行時建立，不提交 SQLite 二進位檔）。資料表結構在 `database/schema.sql`。
+
+## 手動執行
 
 ```bash
-python scripts/rebuild_project.py
+python scripts/download_market_data.py
+python src/import_market_data.py
+python src/import_research_market_data.py --prices data/market/006208_prices_raw.csv --taiex data/market/taiex_daily.csv --margin-short data/market/006208_margin_short.csv
+python src/build_vix_features.py
+python src/build_research_features.py
+python scripts/export_market_features.py
+python -m pytest -q
 ```
-
-此命令會建立資料目錄、安裝 requirements、編譯程式並執行單元測試；**不會啟動爬蟲、不會呼叫付費 API，也不會上傳或刪除 Google Drive 資料。**
-
-## 安裝
-```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-## A. 近期新聞 RSS MVP
-```bash
-python main.py --mode sample --days 7
-``
-此功能只適合近期測試，不代表歷史新聞完整。
-
-## B. 歷史新聞日期區間蒐集（可斷點續跑）
-```bash
-python historical_news_run.py --start 2023-01-01 --end 2026-12-31 --window-days 7
-``
-- 每個搜尋日期區間完成後立即追加 CSV、保存原始 RSS XML 與 JSON 進度檔。
-- 中斷後再次執行會跳過已完成區間。
-- 原始新聞輸出：`data/raw/historical_news_raw.csv`
-- 原始 RSS：`data/source_responses/{us_news,tw_news}/{query_id}/`。\n- 進度檔：`data/state/historical_news_state.json`
-- 錯誤紀錄：`data/logs/historical_news_errors.csv`
-
-**重要：** Google News RSS 日期搜尋只是候選新聞發現方式，搜尋索引不保證完整。不能把缺漏當成沒有新聞，也不能把這個輸出直接宣稱為完整歷史新聞母體。正式論文資料需驗證來源歷史涵蓋率及授權。
-
-## C. 歷史經濟日曆
-先設定環境變數 `TE_API_KEY`，再執行：
-```bash
-python economic_calendar_run.py --start 2023-01-01 --end 2026-12-22
-``
-預設查詢美國與台灣，輸出 `data/raw/calendar_history.csv`。Trading Economics API 需要有效 API 權限。歷史回傳中的 Forecast/Previous 不應自動視為當時市場可見的 PIT 數值；本程式預設標記為 `historical_response_pit_not_verified`。
-
-## 研究防錯
-- 所有時間戳記須保留原始時區，轉成台北時間時另建欄位。
-- 只允許使用預測時點已公開的新聞與經濟資料。
-- 2026 年只作樣本外驗證，不得用來調參、挑特徵或修改情緒標註規則。
-- 經濟數據後續修訂不可回填成原始公布值。
-- 不可因 RSS 搜尋回傳 0 筆就判斷該區間沒有新聞。
-
-## 檔案
-- `news_crawler.py`：近期 RSS 搜尋。
-- `historical_news_search.py`：歷史日期區間 RSS 候選搜尋。
-- `historical_news_run.py`：歷史新聞批次與斷點續跑。
-- `calendar_tradingeconomics.py`：Trading Economics 歷史日曆 API。
-- `economic_calendar_run.py`：按月份切片下載日曆。
-- `docs/DATA_SOURCE_LIMITATIONS.md`：資料來源限制與防止未來資訊偏誤。\n- `docs/BACKUP_AND_RESTORE_TW.md`：Google Drive＋本機雙重備份與還原。\n- `scripts/backup_data.py`：建立含 SHA-256 清單的資料備份 ZIP，可選擇上傳 Google Drive。
-- `tests/test_crawler_helpers.py`：日期切片單元測試。
-
-## 後續工作
-1. 驗證新聞來源 2023–2026 實際涵蓋率與授權。
-2. 取得並驗證 Trading Economics PIT 權限與欄位意義。
-3. 加入原始回應備份、品質報表與人工標註匯出。
-4. 加入台灣官方經濟資料來源。
-
-## 操作手冊
-Windows 與 Google Colab 的逐步操作、安裝方式、API Key 安全設定及小樣本測試，請看 [docs/QUICK_START_TW.md](docs/QUICK_START_TW.md)。
-
-## 自動測試
-GitHub Actions workflow 位於 `.github/workflows/tests.yml`，會安裝依賴、編譯 Python 檔案並執行 unittest。
