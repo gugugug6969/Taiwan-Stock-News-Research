@@ -1,3 +1,0 @@
-# Optional third-party adapters; install only when using the CNYES historical runner.
-# Pinned to a reviewed upstream commit for reproducibility.
-git+https://github.com/nk7260ynpa/Tw_stock_crawer.git@daecda9ad8c8cbf36013b3c61bbe20ded6e9e15d
