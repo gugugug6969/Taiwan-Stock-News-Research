@@ -119,13 +119,23 @@ def twse_daily_table(endpoint,dt,params):
 
 def parse_taiex(tables):
     for table in tables:
-        fields=table.get("fields",[])
+        fields=[str(x).strip() for x in table.get("fields",[])]
+        close_idx=next((i for i,x in enumerate(fields)
+                        if "收盤" in x and ("指數" in x or "價" in x)),None)
+        if close_idx is None:
+            close_idx=next((i for i,x in enumerate(fields) if x in ("收盤指數","指數收盤")),None)
         for row in table.get("data",[]):
             joined=" ".join(map(str,row))
-            if "發行量加權股價指數" in joined:
-                for value in reversed(row):
-                    s=str(value).replace(",","").strip()
-                    try:return float(s)
+            if "發行量加權股價指數" not in joined:
+                continue
+            if close_idx is not None and close_idx < len(row):
+                value=str(row[close_idx]).replace(",","").strip()
+                try:return float(value)
+                except:pass
+            # Conservative fallback: accept only a field explicitly labelled close.
+            for i,field in enumerate(fields):
+                if "收盤" in field and i < len(row):
+                    try:return float(str(row[i]).replace(",","").strip())
                     except:pass
     return None
 
