@@ -57,9 +57,10 @@ GKG BigQuery 流程現已改成只比對標題中的 9 個指定字串：加權�
 
 BigQuery 標題回補完成後，Colab 會自動執行 `scripts/build_news_quality_layers.py`，另外產生：
 
-- `gkg_keyword_only_timestamp_validated.csv`：保留原始欄位，新增時間差、時間驗證狀態、異常原因及採用時間。
+- `gkg_keyword_only_timestamp_validated.csv`：只保留時間有效且未發現時間衝突的新聞，新增時間差、時間驗證狀態及採用時間。
 - `gkg_keyword_only_title_dedup.csv`：標題正規化後的代表列檢視表；不覆寫原始資料，也不做語意合併。
-- `gkg_keyword_only_relevance_review.csv`：逐筆相關性審查模板；初始狀態為「待人工判斷」，不自動刪除新聞、不自動產生情緒分數。
+- `gkg_keyword_only_relevance_review.csv`：只包含有效時間新聞的相關性審查模板；初始狀態為「待人工判斷」，不自動產生情緒分數。
+- `gkg_keyword_only_rejected_bad_time.csv`：缺少時間或時間衝突的排除稽核表，不進入後續分析。
 - `gkg_keyword_only_quality_report.json`：時間驗證與重複標題統計。
 
-時間規則：PAGE_PRECISEPUBTIMESTAMP 與 GKG DATE 相差超過 24 小時時，標記為異常並以 GKG DATE 作為暫用時間；原始 PAGE 時間仍保留。GKG DATE 是 GDELT metadata，並非新聞網站獨立核實時間。標題去重只處理 Unicode 正規化、大小寫及空白，不會自動合併語意相似或跨站轉載文章。
+時間規則：PAGE_PRECISEPUBTIMESTAMP 與 GKG DATE 相差超過 24 小時時，整筆排除，不以 GKG DATE 覆蓋異常；PAGE 與 GKG DATE 均缺失或無法解析時也排除。沒有 PAGE 時間但 GKG DATE 有效者可保留。排除資料另存稽核表，不進入去重、相關性審查及情緒分析。GKG DATE 是 GDELT metadata，並非新聞網站獨立核實時間。標題去重只處理 Unicode 正規化、大小寫及空白，不會自動合併語意相似或跨站轉載文章。
