@@ -44,6 +44,8 @@ jobs:
               "gdelt-bq.gdeltv2.gkg_partitioned",
               "_PARTITIONTIME",
               "PAGE_TITLE",
+              "CREATE TEMP FUNCTION",
+              "WITH extracted AS",
               "PAGE_PRECISEPUBTIMESTAMP",
               "best_available_published_at_utc",
           ):

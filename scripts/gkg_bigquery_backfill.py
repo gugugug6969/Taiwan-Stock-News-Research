@@ -47,7 +47,7 @@ LANGUAGE js AS r'''
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
-'''
+''';
 """
 
 
@@ -96,7 +96,7 @@ WITH extracted AS (
     title_unescape(IFNULL(V2Persons, '')) AS persons_unescaped,
     title_unescape(IFNULL(V2Organizations, '')) AS organizations_unescaped,
     V2Tone AS tone_raw
-  FROM \`gdelt-bq.gdeltv2.gkg_partitioned\`
+  FROM `gdelt-bq.gdeltv2.gkg_partitioned`
   WHERE _PARTITIONTIME >= TIMESTAMP(@start_date)
     AND _PARTITIONTIME < TIMESTAMP(@end_date_exclusive)
     AND Extras LIKE '%<PAGE_TITLE>%'
