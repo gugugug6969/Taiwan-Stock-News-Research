@@ -1,0 +1,18 @@
+{
+  "TW_MARKET": {
+    "region_group": "TAIWAN",
+    "query": "(台股 OR 台灣股市 OR 加權指數 OR 櫃買指數 OR 台灣證券交易所 OR 台灣上市 OR 台灣上櫃)"
+  },
+  "TW_COMPANIES": {
+    "region_group": "TAIWAN",
+    "query": "(台積電 OR 鴻海 OR 聯發科 OR 台達電 OR 廣達 OR 緯創 OR 緯穎 OR 日月光 OR 國巨 OR 台灣半導體)"
+  },
+  "TW_FINANCE": {
+    "region_group": "TAIWAN",
+    "query": "(台灣央行 OR 台灣通膨 OR 台灣 CPI OR 台灣出口 OR 台灣景氣 OR 台灣製造業 OR 台灣金融)"
+  },
+  "US_MACRO": {
+    "region_group": "UNITED_STATES",
+    "query": "(US CPI OR US inflation OR Federal Reserve OR FOMC OR US employment OR nonfarm payrolls OR PCE inflation)"
+  }
+}

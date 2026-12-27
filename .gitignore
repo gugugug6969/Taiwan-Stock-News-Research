@@ -1,5 +1,10 @@
 __pycache__/
+*.py[cod]
 .venv/
 .env
-data/
-*.py[cod]
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.sqlite3
+.DS_Store
