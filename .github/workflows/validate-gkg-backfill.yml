@@ -1,0 +1,58 @@
+name: Validate GKG BigQuery backfill
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/gkg_bigquery_backfill.py"
+      - "config/gkg_search_groups.json"
+      - "notebooks/GDELT_GKG_BigQuery_Backfill.ipynb"
+      - "requirements-gkg.txt"
+      - ".github/workflows/validate-gkg-backfill.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BigQuery client
+        run: python -m pip install -r requirements-gkg.txt
+      - name: Compile Python source
+        run: python -m py_compile scripts/gkg_bigquery_backfill.py
+      - name: Validate search configuration, generated SQL, and notebook
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import json
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location(
+              "gkg_backfill", "scripts/gkg_bigquery_backfill.py"
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          rules = module.load_rules()
+          sql = module.build_sql(rules)
+          assert "gdelt-bq.gdeltv2.gkg_partitioned" in sql
+          assert "_PARTITIONTIME" in sql
+          assert "PAGE_TITLE" in sql
+          assert "title_unescape" in sql
+          assert len(rules) >= 1
+
+          notebook = json.loads(
+              Path("notebooks/GDELT_GKG_BigQuery_Backfill.ipynb").read_text(encoding="utf-8")
+          )
+          assert notebook["nbformat"] == 4
+          assert len(notebook["cells"]) >= 5
+
+          print(f"Validated {len(rules)} GKG search groups.")
+          print(f"Generated SQL: {len(sql)} characters.")
+          print(f"Notebook cells: {len(notebook['cells'])}.")
+          PY
