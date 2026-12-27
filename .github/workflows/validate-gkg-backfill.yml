@@ -57,6 +57,7 @@ jobs:
           assert "V2Persons" not in sql
           assert "V2Organizations" not in sql
           assert "Taiwan Semiconductor" not in sql
+          assert r"\`" not in sql, "SQL contains an invalid escaped backtick"
 
           notebook = json.loads(
               Path("notebooks/GDELT_GKG_BigQuery_Backfill.ipynb").read_text(encoding="utf-8")

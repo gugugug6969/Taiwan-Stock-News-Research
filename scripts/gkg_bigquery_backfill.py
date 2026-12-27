@@ -102,7 +102,7 @@ WITH extracted AS (
     DocumentIdentifier AS url,
     title_unescape(REGEXP_EXTRACT(Extras, r'<PAGE_TITLE>(.*?)</PAGE_TITLE>')) AS title,
     V2Tone AS tone_raw
-  FROM \`gdelt-bq.gdeltv2.gkg_partitioned\`
+  FROM `gdelt-bq.gdeltv2.gkg_partitioned`
   WHERE _PARTITIONTIME >= TIMESTAMP(@start_date)
     AND _PARTITIONTIME < TIMESTAMP(@end_date_exclusive)
     AND Extras LIKE '%<PAGE_TITLE>%'
