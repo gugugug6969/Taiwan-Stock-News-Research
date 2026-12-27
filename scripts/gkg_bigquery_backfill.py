@@ -3,9 +3,9 @@ from __future__ import annotations
 import argparse
 import calendar
 import csv
+import html
 import json
 import math
-import re
 import sqlite3
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -16,9 +16,23 @@ from google.cloud import bigquery
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "gkg_search_groups.json"
-DB_PATH = ROOT / "data" / "processed" / "gkg_archive.sqlite3"
-CSV_PATH = ROOT / "data" / "processed" / "gkg_archive.csv"
-REPORT_PATH = ROOT / "data" / "processed" / "gkg_run_report.json"
+
+# Keep the strict-keyword dataset separate from the earlier broad candidate run.
+DB_PATH = ROOT / "data" / "processed" / "gkg_keyword_only.sqlite3"
+CSV_PATH = ROOT / "data" / "processed" / "gkg_keyword_only.csv"
+REPORT_PATH = ROOT / "data" / "processed" / "gkg_keyword_only_report.json"
+
+ALLOWED_KEYWORDS = (
+    "加權指數",
+    "台股",
+    "台灣經濟",
+    "006208",
+    "富邦台50",
+    "台積電",
+    "台灣央行",
+    "重貼現率",
+    "金管會",
+)
 
 DATE_NOTE = (
     "GKG 2.1 DATE is the publication date/time of the source document according to "
@@ -55,33 +69,27 @@ def sql_string(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def load_rules() -> list[dict]:
+def load_keywords() -> list[str]:
     with CONFIG.open("r", encoding="utf-8") as handle:
-        rules = json.load(handle)
-    if not isinstance(rules, list) or not rules:
-        raise ValueError("GKG keyword configuration must be a non-empty list")
-    for rule in rules:
-        for key in ("group_name", "region_group", "title_regex", "entity_regex"):
-            if key not in rule or not isinstance(rule[key], str):
-                raise ValueError(f"Invalid GKG rule: missing string field {key}")
-        re.compile(rule["title_regex"], re.IGNORECASE)
-        if rule["entity_regex"]:
-            re.compile(rule["entity_regex"], re.IGNORECASE)
-    return rules
+        keywords = json.load(handle)
 
-
-def build_sql(rules: list[dict]) -> str:
-    structs = []
-    for rule in rules:
-        structs.append(
-            "STRUCT("
-            + sql_string(rule["group_name"]) + " AS group_name, "
-            + sql_string(rule["region_group"]) + " AS region_group, "
-            + "r" + sql_string(rule["title_regex"]) + " AS title_regex, "
-            + "r" + sql_string(rule["entity_regex"]) + " AS entity_regex)"
+    if not isinstance(keywords, list) or not all(isinstance(x, str) for x in keywords):
+        raise ValueError("GKG keyword config must be a JSON array of strings")
+    if len(keywords) != len(set(keywords)):
+        raise ValueError("Duplicate keywords are not allowed")
+    if set(keywords) != set(ALLOWED_KEYWORDS):
+        raise ValueError(
+            "The keyword list must contain exactly these 9 terms: "
+            + "、".join(ALLOWED_KEYWORDS)
         )
-    rule_array = ",\n      ".join(structs)
+    return keywords
 
+
+def build_sql(keywords: list[str]) -> str:
+    if set(keywords) != set(ALLOWED_KEYWORDS):
+        raise ValueError("SQL generation blocked: unexpected keyword list")
+
+    keyword_array = ",\n      ".join(sql_string(keyword) for keyword in keywords)
     return CREATE_TITLE_FUNCTION + f"""
 WITH extracted AS (
   SELECT
@@ -93,10 +101,8 @@ WITH extracted AS (
     SourceCommonName AS source_domain,
     DocumentIdentifier AS url,
     title_unescape(REGEXP_EXTRACT(Extras, r'<PAGE_TITLE>(.*?)</PAGE_TITLE>')) AS title,
-    title_unescape(IFNULL(V2Persons, '')) AS persons_unescaped,
-    title_unescape(IFNULL(V2Organizations, '')) AS organizations_unescaped,
     V2Tone AS tone_raw
-  FROM `gdelt-bq.gdeltv2.gkg_partitioned`
+  FROM \`gdelt-bq.gdeltv2.gkg_partitioned\`
   WHERE _PARTITIONTIME >= TIMESTAMP(@start_date)
     AND _PARTITIONTIME < TIMESTAMP(@end_date_exclusive)
     AND Extras LIKE '%<PAGE_TITLE>%'
@@ -113,20 +119,13 @@ matched AS (
     title,
     tone_raw,
     ARRAY(
-      SELECT AS STRUCT rule.group_name, rule.region_group
+      SELECT keyword
       FROM UNNEST([
-      {rule_array}
-      ]) AS rule
-      WHERE REGEXP_CONTAINS(IFNULL(title, ''), rule.title_regex)
-         OR (
-           rule.entity_regex != ''
-           AND REGEXP_CONTAINS(
-             CONCAT(IFNULL(persons_unescaped, ''), ' ', IFNULL(organizations_unescaped, '')),
-             rule.entity_regex
-           )
-         )
-      ORDER BY rule.group_name
-    ) AS matched_groups
+      {keyword_array}
+      ]) AS keyword
+      WHERE STRPOS(IFNULL(title, ''), keyword) > 0
+      ORDER BY keyword
+    ) AS matched_keywords
   FROM extracted
   WHERE title IS NOT NULL AND LENGTH(TRIM(title)) > 0
 )
@@ -144,15 +143,11 @@ SELECT
   source_domain,
   title,
   url,
-  ARRAY_TO_STRING(ARRAY(
-    SELECT group_name FROM UNNEST(matched_groups) ORDER BY group_name
-  ), ';') AS query_groups,
-  ARRAY_TO_STRING(ARRAY(
-    SELECT DISTINCT region_group FROM UNNEST(matched_groups) ORDER BY region_group
-  ), ';') AS region_groups,
+  ARRAY_TO_STRING(matched_keywords, ';') AS matched_keywords,
+  'TAIWAN' AS region_group,
   tone_raw
 FROM matched
-WHERE ARRAY_LENGTH(matched_groups) > 0
+WHERE ARRAY_LENGTH(matched_keywords) > 0
 QUALIFY ROW_NUMBER() OVER (
   PARTITION BY LOWER(url)
   ORDER BY gkg_date_raw
@@ -203,52 +198,20 @@ def init_db(connection: sqlite3.Connection) -> None:
           source_domain TEXT,
           title TEXT NOT NULL,
           url TEXT NOT NULL,
-          query_groups TEXT NOT NULL,
-          region_groups TEXT NOT NULL,
+          matched_keywords TEXT NOT NULL,
+          region_group TEXT NOT NULL,
           tone_raw TEXT,
           date_field_note TEXT NOT NULL,
           precise_time_note TEXT NOT NULL
         )
         """
     )
-
-    existing = {
-        row[1] for row in connection.execute("PRAGMA table_info(articles)").fetchall()
-    }
-    migrations = {
-        "gkg_date_utc": "TEXT",
-        "page_precise_published_at_utc": "TEXT",
-        "best_available_published_at_utc": "TEXT",
-        "publication_time_source": "TEXT",
-        "precise_time_note": "TEXT",
-    }
-    for column, sql_type in migrations.items():
-        if column not in existing:
-            connection.execute(f"ALTER TABLE articles ADD COLUMN {column} {sql_type}")
-
-    # If a prior notebook run created the earlier schema, reinterpret its
-    # parsed GKG DATE value using the corrected codebook definition.
-    if "gkg_recorded_at_utc" in existing:
-        connection.execute(
-            """
-            UPDATE articles
-            SET gkg_date_utc = COALESCE(gkg_date_utc, gkg_recorded_at_utc),
-                best_available_published_at_utc =
-                  COALESCE(best_available_published_at_utc, gkg_recorded_at_utc),
-                publication_time_source =
-                  COALESCE(publication_time_source, 'GKG_DATE'),
-                date_field_note = ?,
-                precise_time_note = ?
-            WHERE gkg_date_utc IS NULL
-            """,
-            (DATE_NOTE, PRECISE_TIME_NOTE),
-        )
     connection.commit()
 
 
 def row_to_values(row) -> tuple:
     url = str(row["url"] or "").strip()
-    title = str(row["title"] or "").strip()
+    title = html.unescape(str(row["title"] or "")).strip()
     key = url.lower() if url else f"{title}|{row['gkg_date_raw']}"
 
     def iso(value):
@@ -264,8 +227,8 @@ def row_to_values(row) -> tuple:
         str(row["source_domain"] or ""),
         title,
         url,
-        str(row["query_groups"] or ""),
-        str(row["region_groups"] or ""),
+        str(row["matched_keywords"] or ""),
+        str(row["region_group"] or "TAIWAN"),
         str(row["tone_raw"] or ""),
         DATE_NOTE,
         PRECISE_TIME_NOTE,
@@ -283,8 +246,8 @@ def export_csv(connection: sqlite3.Connection) -> tuple[int, dict]:
         "source_domain",
         "title",
         "url",
-        "query_groups",
-        "region_groups",
+        "matched_keywords",
+        "region_group",
         "tone_raw",
         "date_field_note",
         "precise_time_note",
@@ -301,7 +264,16 @@ def export_csv(connection: sqlite3.Connection) -> tuple[int, dict]:
             writer.writerow(row)
             count += 1
 
-    coverage = {
+    keyword_counts = {}
+    for keyword in ALLOWED_KEYWORDS:
+        needle = ";" + keyword + ";"
+        keyword_counts[keyword] = connection.execute(
+            "SELECT COUNT(*) FROM articles "
+            "WHERE INSTR(';' || matched_keywords || ';', ?) > 0",
+            (needle,),
+        ).fetchone()[0]
+
+    time_coverage = {
         "page_precise_timestamp_rows": connection.execute(
             "SELECT COUNT(*) FROM articles WHERE publication_time_source = 'PAGE_PRECISEPUBTIMESTAMP'"
         ).fetchone()[0],
@@ -312,7 +284,7 @@ def export_csv(connection: sqlite3.Connection) -> tuple[int, dict]:
             "SELECT COUNT(*) FROM articles WHERE publication_time_source = 'UNKNOWN'"
         ).fetchone()[0],
     }
-    return count, coverage
+    return count, {"keyword_counts": keyword_counts, **time_coverage}
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -323,13 +295,13 @@ def run(args: argparse.Namespace) -> dict:
     if not math.isfinite(args.max_bytes_billed_gib) or args.max_bytes_billed_gib <= 0:
         raise ValueError("--max-bytes-billed-gib must be greater than zero")
 
-    rules = load_rules()
-    sql = build_sql(rules)
+    keywords = load_keywords()
+    sql = build_sql(keywords)
     client = bigquery.Client(project=args.project_id)
     windows = list(month_windows(args.start, args.end))
     budget_bytes = int(args.max_bytes_billed_gib * (1024 ** 3))
 
-    # Dry-run all date windows before executing any data query.
+    # Dry-run every date window before executing any data query.
     estimates = []
     total_estimate = 0
     for window_start, window_end in windows:
@@ -371,7 +343,7 @@ def run(args: argparse.Namespace) -> dict:
                     INSERT OR IGNORE INTO articles (
                       url_key, gkg_date_raw, gkg_date_utc, page_precise_published_at_utc,
                       best_available_published_at_utc, publication_time_source,
-                      source_domain, title, url, query_groups, region_groups, tone_raw,
+                      source_domain, title, url, matched_keywords, region_group, tone_raw,
                       date_field_note, precise_time_note
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
@@ -393,30 +365,36 @@ def run(args: argparse.Namespace) -> dict:
                 "new_unique_rows": window_inserted,
             })
 
-        total_rows, time_coverage = export_csv(connection)
+        total_rows, quality_counts = export_csv(connection)
 
     report = {
         "source": "GDELT GKG 2.0/2.1 BigQuery public dataset",
         "table": "gdelt-bq.gdeltv2.gkg_partitioned",
         "start": args.start.isoformat(),
         "end": args.end.isoformat(),
+        "keywords_only": list(keywords),
+        "matching_rule": "A record is included only when its decoded PAGE_TITLE contains at least one exact keyword string.",
+        "entity_matching": False,
+        "english_synonyms": False,
         "query_windows": estimates,
         "estimated_total_gib": round(total_gib, 3),
         "max_total_query_budget_gib": args.max_bytes_billed_gib,
         "new_unique_rows_this_run": inserted,
         "total_unique_rows_in_database": total_rows,
-        "publication_time_coverage": time_coverage,
+        "quality_counts": quality_counts,
         "query_jobs": queried,
         "date_semantics": DATE_NOTE,
         "precise_time_semantics": PRECISE_TIME_NOTE,
         "notes": [
+            "Only the nine user-specified Traditional Chinese/numeric title strings are used.",
+            "No V2Persons or V2Organizations entity match is used to include an article.",
+            "No English synonyms or additional company names are added.",
+            "The strict-keyword dataset is stored separately from the earlier broad GKG candidate database.",
             "GKG includes PAGE_TITLE for records processed since September 2019.",
-            "Non-ASCII title characters are HTML entity encoded in the source and decoded by this script.",
-            "GKG DATE is the source document publication date/time according to the GDELT GKG 2.1 codebook.",
+            "Non-ASCII title characters are HTML entity encoded in the source and decoded before matching.",
             "PAGE_PRECISEPUBTIMESTAMP is used when present; otherwise GKG DATE is used as the best available time.",
-            "Both time fields are source-derived metadata and should be spot-checked against publisher pages for thesis-grade precision.",
-            "This GKG candidate dataset is separate from the older DOC API archive; do not merge without source-aware validation.",
-            "GKG entity recognition and search terms do not guarantee complete coverage of Taiwan financial news."
+            "Source-derived timestamps should be spot-checked against publisher pages for thesis-grade precision.",
+            "GKG is not guaranteed to be a complete archive of Taiwan financial news."
         ],
         "completed_at_utc": datetime.now(timezone.utc).isoformat(),
     }
@@ -426,7 +404,7 @@ def run(args: argparse.Namespace) -> dict:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Backfill GDELT GKG 2.0 article titles from BigQuery"
+        description="Strict keyword-only GDELT GKG historical title backfill"
     )
     parser.add_argument("--project-id", required=True, help="Your Google Cloud project ID")
     parser.add_argument("--start", type=date.fromisoformat, default=date(2023, 1, 1))

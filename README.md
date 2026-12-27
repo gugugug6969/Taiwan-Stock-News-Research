@@ -47,3 +47,8 @@
 ## 新增：GDELT GKG 2.0 + BigQuery 歷史標題流程
 
 另有一套獨立的 GKG BigQuery 流程，先以三天資料驗證。請依照 docs/GKG_BIGQUERY_GUIDE.md 使用 Colab 筆記本。這套流程不會與舊 DOC API 資料直接混合，並會分開保留 GKG DATE 與 PAGE_PRECISEPUBTIMESTAMP，清楚標示採用的發布時間來源。
+
+
+## GKG 嚴格關鍵字回補
+
+GKG BigQuery 流程現已改成只比對標題中的 9 個指定字串：加權指數、台股、台灣經濟、006208、富邦台50、台積電、台灣央行、重貼現率、金管會。不使用文章人物／機構辨識欄位，也不加入英文同義詞。新結果寫入 gkg_keyword_only.sqlite3 / gkg_keyword_only.csv，與舊的寬鬆候選資料分開保存。

@@ -38,8 +38,11 @@ jobs:
           module = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(module)
 
-          rules = module.load_rules()
-          sql = module.build_sql(rules)
+          keywords = module.load_keywords()
+          sql = module.build_sql(keywords)
+          assert tuple(keywords) == module.ALLOWED_KEYWORDS
+          for keyword in module.ALLOWED_KEYWORDS:
+              assert keyword in sql, f"Missing exact keyword: {keyword}"
           for token in (
               "gdelt-bq.gdeltv2.gkg_partitioned",
               "_PARTITIONTIME",
@@ -48,8 +51,12 @@ jobs:
               "WITH extracted AS",
               "PAGE_PRECISEPUBTIMESTAMP",
               "best_available_published_at_utc",
+              "STRPOS(IFNULL(title, ''), keyword) > 0",
           ):
               assert token in sql, f"Missing SQL component: {token}"
+          assert "V2Persons" not in sql
+          assert "V2Organizations" not in sql
+          assert "Taiwan Semiconductor" not in sql
 
           notebook = json.loads(
               Path("notebooks/GDELT_GKG_BigQuery_Backfill.ipynb").read_text(encoding="utf-8")
@@ -57,7 +64,7 @@ jobs:
           assert notebook["nbformat"] == 4
           assert len(notebook["cells"]) >= 5
 
-          print(f"Validated {len(rules)} GKG search groups.")
+          print(f"Validated {len(keywords)} exact title keywords.")
           print(f"Generated SQL: {len(sql)} characters.")
           print(f"Notebook cells: {len(notebook['cells'])}.")
           PY
