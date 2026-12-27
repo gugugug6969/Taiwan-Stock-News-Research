@@ -10,17 +10,12 @@ on:
         description: "End date (YYYY-MM-DD)"
         required: true
         default: "2023-06-30"
-      skip_full_text:
-        description: "Only collect index metadata (faster)"
-        required: true
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,11 +23,9 @@ jobs:
           python-version: "3.11"
           cache: "pip"
       - run: pip install -r requirements.txt
-      - name: Run historical collection
+      - name: Collect news titles and metadata only
         run: |
-          EXTRA=""
-          if [ "${{ inputs.skip_full_text }}" = "true" ]; then EXTRA="--skip-full-text"; fi
-          python run.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" $EXTRA
+          python run.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" --skip-full-text
       - name: Upload collected dataset
         uses: actions/upload-artifact@v4
         with:
