@@ -8,8 +8,8 @@
   {
     "group_name": "TW_COMPANIES",
     "region_group": "TAIWAN",
-    "title_regex": "(?i)(台積電|鴻海|聯發科|台達電|廣達|緯創|緯穎|日月光|國巨|台灣半導體|輝達|黃仁勳|TSMC|Taiwan Semiconductor|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta|Wistron|ASE Technology|Yageo|NVIDIA|Jensen Huang)",
-    "entity_regex": "(?i)(Taiwan Semiconductor|TSMC|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta Computer|Wistron|ASE Technology|Yageo|NVIDIA|Jensen Huang|Taiwan Semiconductor Manufacturing)"
+    "title_regex": "(?i)(台積電|鴻海|聯發科|台達電|廣達|緯創|緯穎|日月光|國巨|台灣半導體|TSMC|Taiwan Semiconductor|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta|Wistron|ASE Technology|Yageo|((輝達|黃仁勳|NVIDIA|Jensen Huang).*(台灣|台積電|TSMC|Taiwan Semiconductor|鴻海|Foxconn)|(台灣|台積電|TSMC|Taiwan Semiconductor|鴻海|Foxconn).*(輝達|黃仁勳|NVIDIA|Jensen Huang)))",
+    "entity_regex": "(?i)(Taiwan Semiconductor|TSMC|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta Computer|Wistron|ASE Technology|Yageo|Taiwan Semiconductor Manufacturing)"
   },
   {
     "group_name": "TW_FINANCE",
@@ -18,9 +18,9 @@
     "entity_regex": ""
   },
   {
-    "group_name": "US_MACRO",
-    "region_group": "UNITED_STATES",
-    "title_regex": "(?i)(US CPI|US inflation|Federal Reserve|FOMC|US employment|nonfarm payrolls|PCE inflation)",
-    "entity_regex": "(?i)(Federal Reserve|FOMC)"
+    "group_name": "US_MACRO_TW_LINKED",
+    "region_group": "TAIWAN",
+    "title_regex": "(?i)(((US CPI|US inflation|Federal Reserve|FOMC|US employment|nonfarm payrolls|PCE inflation).*(Taiwan|Taiwan stocks|Taiwan Stock Exchange|TAIEX|TSMC|Taiwan Semiconductor|台灣|台積電|台股))|((Taiwan|Taiwan stocks|Taiwan Stock Exchange|TAIEX|TSMC|Taiwan Semiconductor|台灣|台積電|台股).*(US CPI|US inflation|Federal Reserve|FOMC|US employment|nonfarm payrolls|PCE inflation)))",
+    "entity_regex": ""
   }
 ]
