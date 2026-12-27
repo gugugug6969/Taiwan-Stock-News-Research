@@ -1,0 +1,26 @@
+[
+  {
+    "group_name": "TW_MARKET",
+    "region_group": "TAIWAN",
+    "title_regex": "(?i)(台股|台灣股市|加權指數|櫃買指數|台灣證券交易所|台灣上市|台灣上櫃|台灣股票|TAIEX|Taiwan Stock Exchange|Taiwan stock market)",
+    "entity_regex": ""
+  },
+  {
+    "group_name": "TW_COMPANIES",
+    "region_group": "TAIWAN",
+    "title_regex": "(?i)(台積電|鴻海|聯發科|台達電|廣達|緯創|緯穎|日月光|國巨|台灣半導體|輝達|黃仁勳|TSMC|Taiwan Semiconductor|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta|Wistron|ASE Technology|Yageo|NVIDIA|Jensen Huang)",
+    "entity_regex": "(?i)(Taiwan Semiconductor|TSMC|Hon Hai|Foxconn|MediaTek|Delta Electronics|Quanta Computer|Wistron|ASE Technology|Yageo|NVIDIA|Jensen Huang|Taiwan Semiconductor Manufacturing)"
+  },
+  {
+    "group_name": "TW_FINANCE",
+    "region_group": "TAIWAN",
+    "title_regex": "(?i)(台灣央行|台灣通膨|台灣 CPI|台灣出口|台灣景氣|台灣製造業|台灣金融|台灣經濟|Taiwan Central Bank|Taiwan inflation|Taiwan exports|Taiwan economy)",
+    "entity_regex": ""
+  },
+  {
+    "group_name": "US_MACRO",
+    "region_group": "UNITED_STATES",
+    "title_regex": "(?i)(US CPI|US inflation|Federal Reserve|FOMC|US employment|nonfarm payrolls|PCE inflation)",
+    "entity_regex": "(?i)(Federal Reserve|FOMC)"
+  }
+]

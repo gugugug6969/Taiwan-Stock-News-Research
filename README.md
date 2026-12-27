@@ -42,3 +42,8 @@
 - data/processed/failures.jsonl：查詢或全文擷取失敗紀錄。
 
 本專案只負責新聞資料蒐集與保存，不執行情緒標註、不抓取 006208 行情、不執行交易訊號。未找到相關新聞應由後續資料處理標為缺值，不可當成中性新聞。
+
+
+## 新增：GDELT GKG 2.0 + BigQuery 歷史標題流程
+
+另有一套獨立的 GKG BigQuery 流程，先以三天資料驗證。請依照 docs/GKG_BIGQUERY_GUIDE.md 使用 Colab 筆記本。這套流程不會與舊 DOC API 資料直接混合，也不會把 GKG 的處理時間誤標成媒體發布時間。
