@@ -86,6 +86,7 @@ def validate_row(row: dict) -> dict:
     result["timestamp_anomaly_reason"] = reason
     result["validated_published_at_utc"] = validated.isoformat() if validated else ""
     result["validated_time_source"] = source
+    result["keep_for_analysis"] = "true" if status in {"PAGE_TIMESTAMP_WITHIN_24H", "PAGE_TIMESTAMP_NO_GKG_COMPARISON", "GKG_DATE_FALLBACK"} else "false"
     return result
 
 
@@ -127,9 +128,13 @@ def main() -> None:
             validated_rows[i]["title_duplicate_count"] = len(indices)
             validated_rows[i]["is_canonical_title_record"] = "true" if i == canonical else "false"
 
-    timestamp_fields = [
+    # Strict gate: only rows with a usable timestamp and no detected timestamp conflict
+    # may enter deduplication, relevance review, or later sentiment analysis.
+    accepted_rows = [r for r in validated_rows if r["keep_for_analysis"] == "true"]
+    rejected_rows = [r for r in validated_rows if r["keep_for_analysis"] != "true"]
+\n    timestamp_fields = [
         "timestamp_gap_hours", "timestamp_validation_status", "timestamp_anomaly_reason",
-        "validated_published_at_utc", "validated_time_source"
+        "validated_published_at_utc", "validated_time_source", "keep_for_analysis"
     ]
     dedup_fields = ["normalized_title", "title_duplicate_group_id", "title_duplicate_count", "is_canonical_title_record"]
     all_fields = original_fields + [f for f in timestamp_fields + dedup_fields if f not in original_fields]
@@ -138,6 +143,7 @@ def main() -> None:
     validated_path = OUT_DIR / "gkg_keyword_only_timestamp_validated.csv"
     dedup_path = OUT_DIR / "gkg_keyword_only_title_dedup.csv"
     review_path = OUT_DIR / "gkg_keyword_only_relevance_review.csv"
+    rejected_path = OUT_DIR / "gkg_keyword_only_rejected_bad_time.csv"
     report_path = OUT_DIR / "gkg_keyword_only_quality_report.json"
 
     def write_csv(path: Path, fields: list[str], data: list[dict]) -> None:
@@ -154,7 +160,7 @@ def main() -> None:
 
     review_fields = all_fields + ["relevance_status", "relevance_reason", "sentiment_label", "sentiment_score"]
     review_rows = []
-    for row in validated_rows:
+    for row in accepted_rows:
         review = dict(row)
         review.update({
             "relevance_status": "待人工判斷",
@@ -171,7 +177,9 @@ def main() -> None:
     report = {
         "input_file": str(input_path),
         "input_rows": len(rows),
-        "raw_rows_preserved": len(validated_rows),
+        "input_rows": len(validated_rows),
+        "accepted_rows_with_valid_time": len(accepted_rows),
+        "rejected_rows_missing_or_problematic_time": len(rejected_rows),
         "timestamp_validation_threshold_hours": MAX_TIMESTAMP_GAP_HOURS,
         "timestamp_status_counts": dict(status_counts),
         "normalized_title_groups": len(groups),
@@ -182,10 +190,11 @@ def main() -> None:
         "relevance_status_options": REVIEW_STATUSES,
         "sentiment_scoring_performed": False,
         "notes": [
-            "原始資料列完整保留；去重 CSV 是獨立檢視層，不覆寫原始資料。",
+            "只有時間有效且未發現時間衝突的列會進入時間驗證主檔、去重與相關性審查。",
+            "缺少可用時間或 PAGE 與 GKG DATE 相差超過 24 小時者，排除於所有下游資料；另存拒收稽核 CSV。",
             "標題去重只做 Unicode NFKC、大小寫與空白正規化；不做語意合併。",
             "相似標題、跨站轉載仍需另行人工或語意審查，不在此步驟自動刪除。",
-            "PAGE 時間與 GKG DATE 相差超過 24 小時時，標記異常並 fallback 到 GKG DATE。",
+            "PAGE 時間與 GKG DATE 相差超過 24 小時時，整筆排除，不以 GKG DATE 覆蓋異常。",
             "GKG DATE 是 GDELT metadata，不代表已由新聞發布網站獨立驗證。",
             "本步驟不改動九個標題關鍵字、不執行情緒判斷，也不把無新聞標為中性。"
         ],
@@ -194,6 +203,7 @@ def main() -> None:
             "timestamp_validated": str(validated_path),
             "title_dedup_view": str(dedup_path),
             "relevance_review_template": str(review_path),
+            "rejected_bad_time_audit": str(rejected_path),
         },
     }
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
