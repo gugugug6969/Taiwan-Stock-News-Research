@@ -132,7 +132,8 @@ def main() -> None:
     # may enter deduplication, relevance review, or later sentiment analysis.
     accepted_rows = [r for r in validated_rows if r["keep_for_analysis"] == "true"]
     rejected_rows = [r for r in validated_rows if r["keep_for_analysis"] != "true"]
-\n    timestamp_fields = [
+
+    timestamp_fields = [
         "timestamp_gap_hours", "timestamp_validation_status", "timestamp_anomaly_reason",
         "validated_published_at_utc", "validated_time_source", "keep_for_analysis"
     ]
@@ -152,10 +153,11 @@ def main() -> None:
             writer.writeheader()
             writer.writerows(data)
 
-    write_csv(validated_path, all_fields, validated_rows)
+    write_csv(validated_path, all_fields, accepted_rows)
+    write_csv(rejected_path, all_fields, rejected_rows)
 
     # Separate dedup view; source rows remain untouched in the validated/raw exports.
-    canonical_rows = [r for r in validated_rows if r["is_canonical_title_record"] == "true"]
+    canonical_rows = [r for r in accepted_rows if r["is_canonical_title_record"] == "true"]
     write_csv(dedup_path, all_fields, canonical_rows)
 
     review_fields = all_fields + ["relevance_status", "relevance_reason", "sentiment_label", "sentiment_score"]
@@ -177,7 +179,6 @@ def main() -> None:
     report = {
         "input_file": str(input_path),
         "input_rows": len(rows),
-        "input_rows": len(validated_rows),
         "accepted_rows_with_valid_time": len(accepted_rows),
         "rejected_rows_missing_or_problematic_time": len(rejected_rows),
         "timestamp_validation_threshold_hours": MAX_TIMESTAMP_GAP_HOURS,
