@@ -1,12 +1,22 @@
 from __future__ import annotations
+
 import time
+
 import requests
-import trafilatura
 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "Mozilla/5.0 (compatible; NewsResearchBot/1.0)"})
 
+
 def extract_article(url: str, retries: int = 3) -> tuple[str, str]:
+    try:
+        import trafilatura
+    except ImportError as exc:
+        raise RuntimeError(
+            "Full-text extraction needs the optional dependency. "
+            "Install it with: pip install -r requirements-full-text.txt"
+        ) from exc
+
     last_error = ""
     for attempt in range(retries):
         try:
