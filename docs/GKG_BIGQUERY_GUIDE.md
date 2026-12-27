@@ -2,7 +2,7 @@
 
 ## 目的
 
-這是一條獨立的歷史新聞來源流程，不會覆蓋舊的 GDELT DOC API 資料。它透過 BigQuery 公開資料集查詢 GDELT GKG 2.0 的歷史紀錄，擷取文章標題、網址、來源網域及 GDELT 記錄時間。
+這是一條獨立的歷史新聞來源流程，不會覆蓋舊的 GDELT DOC API 資料。它透過 BigQuery 公開資料集查詢 GDELT GKG 2.0 的歷史紀錄，擷取文章標題、網址、來源網域及發布時間欄位。
 
 GKG 2.0 的 Extras 欄位自 2019-09 起包含 PAGE_TITLE。非 ASCII 標題在來源中以 HTML numeric entities 編碼，本程式會解碼。
 
@@ -22,13 +22,18 @@ Colab 筆記本預設日期為 2023-01-01 至 2023-01-03。確認輸出品質與
 
 - data/processed/gkg_archive.sqlite3：可續跑、以 URL 去重的本機 SQLite 資料庫。
 - data/processed/gkg_archive.csv：整合標題資料。
-- data/processed/gkg_run_report.json：估算掃描量、實際查詢工作 ID、處理筆數與限制說明。
+- data/processed/gkg_run_report.json：估算掃描量、實際查詢工作 ID、處理筆數及發布時間涵蓋率。
 
 如果中途中斷，重新執行相同日期即可；已寫入 SQLite 的網址不會重複新增。
 
-## 日期欄位的重要限制
+## 日期欄位定義
 
-GKG DATE 是 GDELT 記錄／處理時間，不等於新聞媒體原始發布時間。本流程會將欄位命名為 gkg_recorded_at_utc，不會冒充為 published_at。若論文需要精確發布時間，仍須另行驗證來源網頁的發布時間。
+- GKG DATE：依 GDELT GKG 2.1 codebook，代表新聞來源文件的發布日期時間。
+- PAGE_PRECISEPUBTIMESTAMP：GDELT 從文章中擷取的高精度發布時間；有提供時，程式優先使用此欄位。GDELT 表示其會將媒體當地時間轉換成 UTC。
+- best_available_published_at_utc：優先使用 PAGE_PRECISEPUBTIMESTAMP，缺少時才退回 GKG DATE。
+- publication_time_source：清楚標示實際採用哪一個欄位。
+
+這些是 GDELT 從來源文件取得的時間資訊，仍建議抽樣核對原始新聞頁面。不同網站的日期標記品質可能有差異。
 
 ## 研究範圍與涵蓋限制
 

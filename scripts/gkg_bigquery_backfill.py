@@ -21,8 +21,12 @@ CSV_PATH = ROOT / "data" / "processed" / "gkg_archive.csv"
 REPORT_PATH = ROOT / "data" / "processed" / "gkg_run_report.json"
 
 DATE_NOTE = (
-    "GDELT GKG DATE is the GDELT record/processing timestamp, "
-    "not a verified publisher-original publication timestamp."
+    "GKG 2.1 DATE is the publication date/time of the source document according to "
+    "the GDELT codebook; it is not independently verified against the publisher page."
+)
+PRECISE_TIME_NOTE = (
+    "PAGE_PRECISEPUBTIMESTAMP is GDELT's extracted high-precision publication timestamp "
+    "when available; GDELT reports that it converts the outlet-local time to UTC."
 )
 
 CREATE_TITLE_FUNCTION = r"""
@@ -82,6 +86,10 @@ def build_sql(rules: list[dict]) -> str:
 WITH extracted AS (
   SELECT
     CAST(DATE AS STRING) AS gkg_date_raw,
+    REGEXP_EXTRACT(
+      Extras,
+      r'<PAGE_PRECISEPUBTIMESTAMP>(.*?)</PAGE_PRECISEPUBTIMESTAMP>'
+    ) AS page_precise_pub_raw,
     SourceCommonName AS source_domain,
     DocumentIdentifier AS url,
     title_unescape(REGEXP_EXTRACT(Extras, r'<PAGE_TITLE>(.*?)</PAGE_TITLE>')) AS title,
@@ -97,7 +105,9 @@ WITH extracted AS (
 matched AS (
   SELECT
     gkg_date_raw,
-    SAFE.PARSE_TIMESTAMP('%Y%m%d%H%M%S', gkg_date_raw) AS gkg_recorded_at_utc,
+    SAFE.PARSE_TIMESTAMP('%Y%m%d%H%M%S', gkg_date_raw) AS gkg_date_utc,
+    SAFE.PARSE_TIMESTAMP('%Y%m%d%H%M%S', page_precise_pub_raw)
+      AS page_precise_published_at_utc,
     source_domain,
     url,
     title,
@@ -122,7 +132,15 @@ matched AS (
 )
 SELECT
   gkg_date_raw,
-  gkg_recorded_at_utc,
+  gkg_date_utc,
+  page_precise_published_at_utc,
+  COALESCE(page_precise_published_at_utc, gkg_date_utc)
+    AS best_available_published_at_utc,
+  CASE
+    WHEN page_precise_published_at_utc IS NOT NULL THEN 'PAGE_PRECISEPUBTIMESTAMP'
+    WHEN gkg_date_utc IS NOT NULL THEN 'GKG_DATE'
+    ELSE 'UNKNOWN'
+  END AS publication_time_source,
   source_domain,
   title,
   url,
@@ -178,17 +196,53 @@ def init_db(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS articles (
           url_key TEXT PRIMARY KEY,
           gkg_date_raw TEXT NOT NULL,
-          gkg_recorded_at_utc TEXT,
+          gkg_date_utc TEXT,
+          page_precise_published_at_utc TEXT,
+          best_available_published_at_utc TEXT,
+          publication_time_source TEXT,
           source_domain TEXT,
           title TEXT NOT NULL,
           url TEXT NOT NULL,
           query_groups TEXT NOT NULL,
           region_groups TEXT NOT NULL,
           tone_raw TEXT,
-          date_field_note TEXT NOT NULL
+          date_field_note TEXT NOT NULL,
+          precise_time_note TEXT NOT NULL
         )
         """
     )
+
+    existing = {
+        row[1] for row in connection.execute("PRAGMA table_info(articles)").fetchall()
+    }
+    migrations = {
+        "gkg_date_utc": "TEXT",
+        "page_precise_published_at_utc": "TEXT",
+        "best_available_published_at_utc": "TEXT",
+        "publication_time_source": "TEXT",
+        "precise_time_note": "TEXT",
+    }
+    for column, sql_type in migrations.items():
+        if column not in existing:
+            connection.execute(f"ALTER TABLE articles ADD COLUMN {column} {sql_type}")
+
+    # If a prior notebook run created the earlier schema, reinterpret its
+    # parsed GKG DATE value using the corrected codebook definition.
+    if "gkg_recorded_at_utc" in existing:
+        connection.execute(
+            """
+            UPDATE articles
+            SET gkg_date_utc = COALESCE(gkg_date_utc, gkg_recorded_at_utc),
+                best_available_published_at_utc =
+                  COALESCE(best_available_published_at_utc, gkg_recorded_at_utc),
+                publication_time_source =
+                  COALESCE(publication_time_source, 'GKG_DATE'),
+                date_field_note = ?,
+                precise_time_note = ?
+            WHERE gkg_date_utc IS NULL
+            """,
+            (DATE_NOTE, PRECISE_TIME_NOTE),
+        )
     connection.commit()
 
 
@@ -196,13 +250,17 @@ def row_to_values(row) -> tuple:
     url = str(row["url"] or "").strip()
     title = str(row["title"] or "").strip()
     key = url.lower() if url else f"{title}|{row['gkg_date_raw']}"
-    stamp = row["gkg_recorded_at_utc"]
-    if hasattr(stamp, "isoformat"):
-        stamp = stamp.isoformat()
+
+    def iso(value):
+        return value.isoformat() if hasattr(value, "isoformat") else str(value or "")
+
     return (
         key,
         str(row["gkg_date_raw"]),
-        str(stamp or ""),
+        iso(row["gkg_date_utc"]),
+        iso(row["page_precise_published_at_utc"]),
+        iso(row["best_available_published_at_utc"]),
+        str(row["publication_time_source"] or "UNKNOWN"),
         str(row["source_domain"] or ""),
         title,
         url,
@@ -210,14 +268,18 @@ def row_to_values(row) -> tuple:
         str(row["region_groups"] or ""),
         str(row["tone_raw"] or ""),
         DATE_NOTE,
+        PRECISE_TIME_NOTE,
     )
 
 
-def export_csv(connection: sqlite3.Connection) -> int:
+def export_csv(connection: sqlite3.Connection) -> tuple[int, dict]:
     CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
     columns = [
         "gkg_date_raw",
-        "gkg_recorded_at_utc",
+        "gkg_date_utc",
+        "page_precise_published_at_utc",
+        "best_available_published_at_utc",
+        "publication_time_source",
         "source_domain",
         "title",
         "url",
@@ -225,10 +287,11 @@ def export_csv(connection: sqlite3.Connection) -> int:
         "region_groups",
         "tone_raw",
         "date_field_note",
+        "precise_time_note",
     ]
     cursor = connection.execute(
         "SELECT " + ", ".join(columns) +
-        " FROM articles ORDER BY gkg_date_raw, url"
+        " FROM articles ORDER BY best_available_published_at_utc, url"
     )
     with CSV_PATH.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
@@ -237,7 +300,19 @@ def export_csv(connection: sqlite3.Connection) -> int:
         for row in cursor:
             writer.writerow(row)
             count += 1
-    return count
+
+    coverage = {
+        "page_precise_timestamp_rows": connection.execute(
+            "SELECT COUNT(*) FROM articles WHERE publication_time_source = 'PAGE_PRECISEPUBTIMESTAMP'"
+        ).fetchone()[0],
+        "gkg_date_fallback_rows": connection.execute(
+            "SELECT COUNT(*) FROM articles WHERE publication_time_source = 'GKG_DATE'"
+        ).fetchone()[0],
+        "unknown_publication_time_rows": connection.execute(
+            "SELECT COUNT(*) FROM articles WHERE publication_time_source = 'UNKNOWN'"
+        ).fetchone()[0],
+    }
+    return count, coverage
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -294,16 +369,18 @@ def run(args: argparse.Namespace) -> dict:
                 cursor = connection.execute(
                     """
                     INSERT OR IGNORE INTO articles (
-                      url_key, gkg_date_raw, gkg_recorded_at_utc, source_domain,
-                      title, url, query_groups, region_groups, tone_raw, date_field_note
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      url_key, gkg_date_raw, gkg_date_utc, page_precise_published_at_utc,
+                      best_available_published_at_utc, publication_time_source,
+                      source_domain, title, url, query_groups, region_groups, tone_raw,
+                      date_field_note, precise_time_note
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     values,
                 )
                 if cursor.rowcount:
                     window_inserted += 1
                     inserted += 1
-                if inserted % 1000 == 0:
+                if inserted and inserted % 1000 == 0:
                     connection.commit()
 
             connection.commit()
@@ -316,10 +393,10 @@ def run(args: argparse.Namespace) -> dict:
                 "new_unique_rows": window_inserted,
             })
 
-        total_rows = export_csv(connection)
+        total_rows, time_coverage = export_csv(connection)
 
     report = {
-        "source": "GDELT GKG 2.0 BigQuery public dataset",
+        "source": "GDELT GKG 2.0/2.1 BigQuery public dataset",
         "table": "gdelt-bq.gdeltv2.gkg_partitioned",
         "start": args.start.isoformat(),
         "end": args.end.isoformat(),
@@ -328,12 +405,16 @@ def run(args: argparse.Namespace) -> dict:
         "max_total_query_budget_gib": args.max_bytes_billed_gib,
         "new_unique_rows_this_run": inserted,
         "total_unique_rows_in_database": total_rows,
+        "publication_time_coverage": time_coverage,
         "query_jobs": queried,
         "date_semantics": DATE_NOTE,
+        "precise_time_semantics": PRECISE_TIME_NOTE,
         "notes": [
             "GKG includes PAGE_TITLE for records processed since September 2019.",
             "Non-ASCII title characters are HTML entity encoded in the source and decoded by this script.",
-            "GKG DATE is a GDELT processing timestamp, not verified publisher-original publication time.",
+            "GKG DATE is the source document publication date/time according to the GDELT GKG 2.1 codebook.",
+            "PAGE_PRECISEPUBTIMESTAMP is used when present; otherwise GKG DATE is used as the best available time.",
+            "Both time fields are source-derived metadata and should be spot-checked against publisher pages for thesis-grade precision.",
             "This GKG candidate dataset is separate from the older DOC API archive; do not merge without source-aware validation.",
             "GKG entity recognition and search terms do not guarantee complete coverage of Taiwan financial news."
         ],

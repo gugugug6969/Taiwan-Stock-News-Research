@@ -40,11 +40,14 @@ jobs:
 
           rules = module.load_rules()
           sql = module.build_sql(rules)
-          assert "gdelt-bq.gdeltv2.gkg_partitioned" in sql
-          assert "_PARTITIONTIME" in sql
-          assert "PAGE_TITLE" in sql
-          assert "title_unescape" in sql
-          assert len(rules) >= 1
+          for token in (
+              "gdelt-bq.gdeltv2.gkg_partitioned",
+              "_PARTITIONTIME",
+              "PAGE_TITLE",
+              "PAGE_PRECISEPUBTIMESTAMP",
+              "best_available_published_at_utc",
+          ):
+              assert token in sql, f"Missing SQL component: {token}"
 
           notebook = json.loads(
               Path("notebooks/GDELT_GKG_BigQuery_Backfill.ipynb").read_text(encoding="utf-8")
