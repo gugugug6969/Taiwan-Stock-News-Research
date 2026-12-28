@@ -5,6 +5,7 @@ import random
 import threading
 import time
 from datetime import date, datetime, time as dtime, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 
 import requests
@@ -87,8 +88,11 @@ def _retry_after_seconds(response: requests.Response | None, fallback: float) ->
 
 
 def fetch_day(query: str, day: date, max_records: int = 250, retries: int = 5) -> list[dict]:
-    start = datetime.combine(day, dtime.min).strftime("%Y%m%d%H%M%S")
-    end = datetime.combine(day, dtime.max.replace(microsecond=0)).strftime("%Y%m%d%H%M%S")
+    taipei = ZoneInfo("Asia/Taipei")
+    local_start = datetime.combine(day, dtime.min, tzinfo=taipei)
+    local_end = datetime.combine(day, dtime.max.replace(microsecond=0), tzinfo=taipei)
+    start = local_start.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S")
+    end = local_end.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S")
     params = {
         "query": query,
         "mode": "ArtList",
