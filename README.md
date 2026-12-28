@@ -46,7 +46,7 @@
 
 ## 新增：GDELT GKG 2.0 + BigQuery 歷史標題流程
 
-另有一套獨立的 GKG BigQuery 流程，先以三天資料驗證。請依照 docs/GKG_BIGQUERY_GUIDE.md 使用 Colab 筆記本。這套流程不會與舊 DOC API 資料直接混合，並會分開保留 GKG DATE 與 PAGE_PRECISEPUBTIMESTAMP，清楚標示採用的發布時間來源。
+另有一套獨立的 GKG BigQuery 流程。2023-01-01 至 2023-01-03 三天試跑已完成時間驗證、標題去重及相關性分類；下一階段為 2023-01-01 至 2023-06-30 半年驗證。請依照 docs/GKG_BIGQUERY_GUIDE.md 使用 Colab 筆記本。這套流程不會與 DOC API 資料直接混合，並會分開保留 GKG DATE 與 PAGE_PRECISEPUBTIMESTAMP，清楚標示採用的發布時間來源。
 
 
 ## GKG 嚴格關鍵字回補
