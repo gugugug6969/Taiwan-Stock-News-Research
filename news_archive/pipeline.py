@@ -95,10 +95,11 @@ def _process_result(
 
         try:
             published = datetime.strptime(source_time, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-            published_taipei = published.astimezone(TAIPEI).isoformat()
-            published_iso = published.isoformat()
         except (TypeError, ValueError):
-            published_iso, published_taipei = source_time, ""
+            stats["invalid_timestamp_rejected"] += 1
+            continue
+        published_taipei = published.astimezone(TAIPEI).isoformat()
+        published_iso = published.isoformat()
 
         record = {
             "article_id": aid,
@@ -108,8 +109,8 @@ def _process_result(
             "title": title,
             "url": url,
             "source_domain": domain_of(url),
-            "published_at_source": published_iso,
-            "published_at_taipei": published_taipei,
+            "gdelt_seendate_utc": published_iso,
+            "gdelt_seendate_taipei": published_taipei,
             "collected_at_taipei": datetime.now(TAIPEI).isoformat(),
             "snippet": item.get("seendescription") or "",
             "language": item.get("language") or "",
@@ -169,6 +170,7 @@ def run_backfill(
         "queries": 0,
         "search_results": 0,
         "strict_title_rejected": 0,
+        "invalid_timestamp_rejected": 0,
         "saturated_query_days": 0,
         "new_records": 0,
         "duplicates": 0,
