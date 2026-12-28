@@ -18,8 +18,8 @@ FIELDNAMES = [
     "title",
     "url",
     "source_domain",
-    "published_at_source",
-    "published_at_taipei",
+    "gdelt_seendate_utc",
+    "gdelt_seendate_taipei",
     "collected_at_taipei",
     "snippet",
     "language",
@@ -79,7 +79,7 @@ def rebuild_csv() -> int:
     rows = sorted(
         rows_by_id.values(),
         key=lambda row: (
-            row.get("published_at_taipei", "") or "",
+            row.get("gdelt_seendate_taipei", "") or "",
             row.get("region_group", "") or "",
         ),
     )
