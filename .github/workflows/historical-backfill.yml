@@ -1,5 +1,12 @@
-name: Historical news backfill
+name: Historical Taiwan news backfill (strict keywords)
+
 on:
+  # One-time launch on the isolated research branch.
+  push:
+    branches:
+      - strict-historical-backfill-2023-2025
+    paths:
+      - ".github/workflows/historical-backfill.yml"
   workflow_dispatch:
     inputs:
       start_date:
@@ -9,31 +16,59 @@ on:
       end_date:
         description: "End date (YYYY-MM-DD)"
         required: true
-        default: "2023-06-30"
+        default: "2025-12-31"
+
 permissions:
   contents: read
+
+concurrency:
+  group: strict-taiwan-news-backfill-2023-2025
+  cancel-in-progress: false
+
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
+    env:
+      START_DATE: ${{ github.event_name == 'push' && '2023-01-01' || inputs.start_date }}
+      END_DATE: ${{ github.event_name == 'push' && '2025-12-31' || inputs.end_date }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-      - run: pip install -r requirements.txt
-      - name: Collect news titles and metadata only
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile and validate the strict backfill
         run: |
-          python run.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" --skip-full-text
-      - name: Upload collected dataset
+          python -m py_compile run.py news_archive/pipeline.py news_archive/gdelt.py news_archive/storage.py scripts/validate_strict_archive.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          groups = json.loads(Path("config/search_groups.json").read_text(encoding="utf-8"))
+          expected = {"台股", "加權指數", "台灣經濟", "006208", "富邦台50", "台積電", "台灣央行", "重貼現率", "金管會"}
+          actual = {value.get("required_title_keyword") for value in groups.values()}
+          assert actual == expected, (actual, expected)
+          assert len(groups) == 9
+          print("Strict search groups validated:", sorted(actual))
+          PY
+      - name: Collect Taiwan news titles and metadata
+        run: |
+          python run.py --start "$START_DATE" --end "$END_DATE" --skip-full-text --max-articles-per-query-day 250 --workers 6 --requests-per-second 1.5
+      - name: Validate archive and create quality report
+        run: |
+          python scripts/validate_strict_archive.py --start "$START_DATE" --end "$END_DATE"
+      - name: Upload collected dataset and audit files
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: news-archive-${{ inputs.start_date }}-to-${{ inputs.end_date }}
+          name: strict-taiwan-news-${{ env.START_DATE }}-to-${{ env.END_DATE }}
           path: |
             data/raw/gdelt_articles.jsonl
             data/processed/news_archive.csv
             data/processed/run_report.json
             data/processed/failures.jsonl
+            data/processed/strict_archive_quality_report.json
           if-no-files-found: warn
           retention-days: 90
