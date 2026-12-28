@@ -1,18 +1,47 @@
 {
-  "TW_MARKET": {
+  "KW_TW_STOCK": {
     "region_group": "TAIWAN",
-    "query": "(台股 OR 台灣股市 OR 加權指數 OR 櫃買指數 OR 台灣證券交易所 OR 台灣上市 OR 台灣上櫃)"
+    "query": "\"台股\"",
+    "required_title_keyword": "台股"
   },
-  "TW_COMPANIES": {
+  "KW_WEIGHTED_INDEX": {
     "region_group": "TAIWAN",
-    "query": "(台積電 OR 鴻海 OR 聯發科 OR 台達電 OR 廣達 OR 緯創 OR 緯穎 OR 日月光 OR 國巨 OR 台灣半導體)"
+    "query": "\"加權指數\"",
+    "required_title_keyword": "加權指數"
   },
-  "TW_FINANCE": {
+  "KW_TAIWAN_ECONOMY": {
     "region_group": "TAIWAN",
-    "query": "(台灣央行 OR 台灣通膨 OR 台灣 CPI OR 台灣出口 OR 台灣景氣 OR 台灣製造業 OR 台灣金融)"
+    "query": "\"台灣經濟\"",
+    "required_title_keyword": "台灣經濟"
   },
-  "US_MACRO": {
-    "region_group": "UNITED_STATES",
-    "query": "(US CPI OR US inflation OR Federal Reserve OR FOMC OR US employment OR nonfarm payrolls OR PCE inflation)"
+  "KW_006208": {
+    "region_group": "TAIWAN",
+    "query": "\"006208\"",
+    "required_title_keyword": "006208"
+  },
+  "KW_FUBON_TAI50": {
+    "region_group": "TAIWAN",
+    "query": "\"富邦台50\"",
+    "required_title_keyword": "富邦台50"
+  },
+  "KW_TSMC": {
+    "region_group": "TAIWAN",
+    "query": "\"台積電\"",
+    "required_title_keyword": "台積電"
+  },
+  "KW_CBC": {
+    "region_group": "TAIWAN",
+    "query": "\"台灣央行\"",
+    "required_title_keyword": "台灣央行"
+  },
+  "KW_REDISCOUNT_RATE": {
+    "region_group": "TAIWAN",
+    "query": "\"重貼現率\"",
+    "required_title_keyword": "重貼現率"
+  },
+  "KW_FSC": {
+    "region_group": "TAIWAN",
+    "query": "\"金管會\"",
+    "required_title_keyword": "金管會"
   }
 }
