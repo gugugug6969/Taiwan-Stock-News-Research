@@ -34,6 +34,8 @@ def _process_result(
     raw_handle,
     stats: dict,
     extract_full_text: bool,
+    all_keywords: tuple[str, ...],
+    max_articles_per_query_day: int,
 ) -> None:
     stats["queries"] += 1
     if error is not None:
@@ -51,11 +53,34 @@ def _process_result(
         return
 
     stats["search_results"] += len(articles)
+    if len(articles) >= max_articles_per_query_day:
+        stats["saturated_query_days"] += 1
+        append_jsonl(
+            FAIL,
+            {
+                "stage": "possible_result_cap",
+                "date": str(day),
+                "query_group": group_name,
+                "returned": len(articles),
+                "limit": max_articles_per_query_day,
+                "note": "The daily query may have reached the API result cap; coverage may be incomplete.",
+            },
+        )
+
     for item in articles:
         url = (item.get("url") or "").strip()
         title = (item.get("title") or "").strip()
         source_time = item.get("seendate") or ""
         if not url or not title:
+            continue
+
+        required_keyword = cfg.get("required_title_keyword")
+        if required_keyword and required_keyword not in title:
+            stats["strict_title_rejected"] += 1
+            continue
+        matched_keywords = [keyword for keyword in all_keywords if keyword in title]
+        if all_keywords and not matched_keywords:
+            stats["strict_title_rejected"] += 1
             continue
 
         aid = article_id(url, title, source_time)
@@ -79,6 +104,7 @@ def _process_result(
             "article_id": aid,
             "region_group": cfg["region_group"],
             "query_group": group_name,
+            "matched_keywords": ";".join(matched_keywords),
             "title": title,
             "url": url,
             "source_domain": domain_of(url),
@@ -142,6 +168,8 @@ def run_backfill(
         "end": str(end),
         "queries": 0,
         "search_results": 0,
+        "strict_title_rejected": 0,
+        "saturated_query_days": 0,
         "new_records": 0,
         "duplicates": 0,
         "full_text_extracted": 0,
@@ -150,6 +178,14 @@ def run_backfill(
         "max_workers": max_workers,
         "requests_per_second_limit": requests_per_second,
     }
+
+    all_keywords = tuple(dict.fromkeys(
+        cfg["required_title_keyword"]
+        for cfg in groups.values()
+        if cfg.get("required_title_keyword")
+    ))
+    if not all_keywords:
+        raise ValueError("strict backfill requires required_title_keyword in every search group")
 
     days = (end - start).days + 1
     tasks = [
@@ -192,6 +228,8 @@ def run_backfill(
                             raw_handle,
                             stats,
                             extract_full_text,
+                            all_keywords,
+                            max_articles_per_query_day,
                         )
                     raw_handle.flush()
 
