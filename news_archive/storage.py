@@ -14,6 +14,7 @@ FIELDNAMES = [
     "article_id",
     "region_group",
     "query_group",
+    "matched_keywords",
     "title",
     "url",
     "source_domain",
